@@ -24,8 +24,15 @@ type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 const BACKEND = getBackendTarget();
 const EXPLICIT_CLOUDBASE =
   (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'cloudbase';
+const HAS_SUPABASE_ENV = Boolean(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
+const EXPLICIT_SUPABASE =
+  (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'supabase' && HAS_SUPABASE_ENV;
 const HAS_CLOUDBASE_ENV = getCloudBaseConfig().isConfigured;
-const CLOUDBASE_MODE = EXPLICIT_CLOUDBASE || HAS_CLOUDBASE_ENV || BACKEND === 'cloudbase';
+const CLOUDBASE_MODE =
+  EXPLICIT_CLOUDBASE ||
+  (!EXPLICIT_SUPABASE && (HAS_CLOUDBASE_ENV || BACKEND === 'cloudbase'));
 
 if (EXPLICIT_CLOUDBASE) {
   console.log('当前为 CloudBase 模式，直接进入看板');

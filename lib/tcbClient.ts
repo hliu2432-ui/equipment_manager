@@ -1,3 +1,8 @@
+import {
+  DEFAULT_CLOUDBASE_ENV_ID,
+  DEFAULT_CLOUDBASE_PUBLISHABLE_KEY,
+} from './cloudbaseDefaults';
+
 export type CloudBaseDbMode = 'postgres' | 'document';
 
 export type CloudBaseConfig = {
@@ -29,14 +34,15 @@ export function getCloudBaseConfig(): CloudBaseConfig {
   const tcbKey = process.env.NEXT_PUBLIC_TCB_KEY;
   const tcbPublishableKey = process.env.NEXT_PUBLIC_TCB_PUBLISHABLE_KEY;
 
-  const envId = cloudbaseEnvId || tcbEnvId || '';
-  const publishableKey = cloudbaseKey || tcbKey || tcbPublishableKey || '';
+  const envId = cloudbaseEnvId || tcbEnvId || DEFAULT_CLOUDBASE_ENV_ID;
+  const publishableKey =
+    cloudbaseKey || tcbKey || tcbPublishableKey || DEFAULT_CLOUDBASE_PUBLISHABLE_KEY;
 
   const envSource = cloudbaseEnvId
     ? 'NEXT_PUBLIC_CLOUDBASE_ENV_ID'
     : tcbEnvId
       ? 'NEXT_PUBLIC_TCB_ENV_ID'
-      : '(missing)';
+      : '(hardcoded default)';
 
   const keySource = cloudbaseKey
     ? 'NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY'
@@ -44,7 +50,7 @@ export function getCloudBaseConfig(): CloudBaseConfig {
       ? 'NEXT_PUBLIC_TCB_KEY'
       : tcbPublishableKey
         ? 'NEXT_PUBLIC_TCB_PUBLISHABLE_KEY'
-        : '(missing)';
+        : '(hardcoded default)';
 
   const dbMode: CloudBaseDbMode =
     (process.env.NEXT_PUBLIC_CLOUDBASE_DB ?? process.env.NEXT_PUBLIC_TCB_DB ?? 'postgres')

@@ -19,14 +19,14 @@ export function getBackendTarget(): BackendTarget {
 
   if (target === 'cloudbase') return 'cloudbase';
 
-  // 只要 CloudBase 环境变量存在，就优先走 CloudBase。
-  // 这样 CloudBase 部署即使残留 NEXT_PUBLIC_TARGET=supabase 或同时存在
-  // Supabase 变量，也不会再进入 Supabase 登录分支。
-  if (hasCloudBase) return 'cloudbase';
-
+  // 显式 supabase 优先，避免写死的 CloudBase 默认值影响本地 Supabase 模式
   if (target === 'supabase') {
     return hasSupabase ? 'supabase' : 'cloudbase';
   }
+
+  // 只要 CloudBase 配置可用（包括写死的默认值），就优先走 CloudBase
+  if (hasCloudBase) return 'cloudbase';
+
   if (hasSupabase) return 'supabase';
 
   // 没有任何显式配置时按 CloudBase 处理，避免云托管环境误弹 Supabase 登录
