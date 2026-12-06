@@ -1,4 +1,5 @@
 import type { DeviceRow } from './ledger';
+import { getCloudBaseConfig } from './tcbClient';
 
 /**
  * 当前后端：
@@ -14,10 +15,7 @@ export function getBackendTarget(): BackendTarget {
   const hasSupabase = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
-  const hasCloudBase = Boolean(
-    process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID &&
-      process.env.NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY,
-  );
+  const hasCloudBase = getCloudBaseConfig().isConfigured;
 
   if (target === 'cloudbase') return 'cloudbase';
 
@@ -59,21 +57,27 @@ async function loadSupabaseClient() {
 async function getCloudBaseApp(): Promise<TcbApp> {
   if (cloudbaseApp) return cloudbaseApp;
 
-  const envId = process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID;
-  const publishableKey = process.env.NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY;
+  const { envId, publishableKey, region, dbMode } = getCloudBaseConfig();
 
   if (!envId || !publishableKey) {
     throw new Error(
-      'CloudBase 配置缺失：请设置 NEXT_PUBLIC_CLOUDBASE_ENV_ID 和 NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY',
+      'CloudBase 配置缺失：请设置 NEXT_PUBLIC_CLOUDBASE_ENV_ID（或 NEXT_PUBLIC_TCB_ENV_ID）和 NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY（或 NEXT_PUBLIC_TCB_KEY）',
     );
   }
+
+  console.log('[CloudBase] 初始化 SDK', {
+    envId,
+    region,
+    dbMode,
+    keyLength: publishableKey.length,
+  });
 
   const mod = await import('@cloudbase/js-sdk');
   const cloudbase = (mod as TcbModule & { default?: TcbModule }).default ?? mod;
 
   cloudbaseApp = cloudbase.init({
     env: envId,
-    region: process.env.NEXT_PUBLIC_CLOUDBASE_REGION || 'ap-shanghai',
+    region,
     accessKey: publishableKey,
   });
 
@@ -109,7 +113,7 @@ export async function fetchLedgerData(): Promise<DeviceRow[]> {
     const app = await getCloudBaseApp();
 
     // CloudBase 有两种数据库：PostgreSQL 用 rdb()，文档型才用 database().collection()
-    const cloudbaseDb = (process.env.NEXT_PUBLIC_CLOUDBASE_DB ?? 'postgres').toLowerCase();
+    const cloudbaseDb = getCloudBaseConfig().dbMode;
 
     if (cloudbaseDb === 'document') {
       const { data } = await app.database().collection('ledger').get();
@@ -146,7 +150,7 @@ export type LedgerWriteValues = Record<string, unknown>;
 export type LedgerWriteRows = LedgerWriteValues | LedgerWriteValues[];
 
 function isCloudBaseDocumentMode(): boolean {
-  return (process.env.NEXT_PUBLIC_CLOUDBASE_DB ?? 'postgres').toLowerCase() === 'document';
+  return getCloudBaseConfig().dbMode === 'document';
 }
 
 async function getSupabaseOrThrow() {

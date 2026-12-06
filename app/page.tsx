@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { fetchLedgerData, getBackendTarget, signInCloudBaseAnonymously } from '@/lib/dbClient';
+import { getCloudBaseConfig } from '@/lib/tcbClient';
 import {
   getDepartments,
   getDeviceStatus,
@@ -23,7 +24,7 @@ type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 const BACKEND = getBackendTarget();
 const EXPLICIT_CLOUDBASE =
   (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'cloudbase';
-const HAS_CLOUDBASE_ENV = Boolean(process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID);
+const HAS_CLOUDBASE_ENV = getCloudBaseConfig().isConfigured;
 const CLOUDBASE_MODE = EXPLICIT_CLOUDBASE || HAS_CLOUDBASE_ENV || BACKEND === 'cloudbase';
 
 if (EXPLICIT_CLOUDBASE) {
