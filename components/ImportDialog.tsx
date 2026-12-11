@@ -204,7 +204,7 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
               </div>
 
               <p className="text-xs leading-5 text-slate-400">
-                导入会调用当前后端（CloudBase 或 Supabase）的 ledger 写入接口，请确认对应环境的数据权限。
+                导入会调用 CloudBase 的 ledger 写入接口，请确认对应环境的数据权限。
                 设备编号重复时该批次会失败并给出提示。
               </p>
             </div>

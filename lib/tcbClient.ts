@@ -76,7 +76,6 @@ export function getCloudBaseConfig(): CloudBaseConfig {
   };
 
   console.log('[CloudBase] 环境变量读取结果', {
-    target: process.env.NEXT_PUBLIC_TARGET ?? '(unset)',
     envId: cachedConfig.envId || '(missing)',
     envSource: cachedConfig.envSource,
     key: cachedConfig.publishableKey

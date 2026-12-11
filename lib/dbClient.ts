@@ -1,42 +1,13 @@
 import type { DeviceRow } from './ledger';
 import { getCloudBaseConfig } from './tcbClient';
 
-/**
- * 当前后端：
- * - NEXT_PUBLIC_TARGET 显式指定时以它为准；
- * - 未指定时，如果只有 CloudBase 配置，则自动走 CloudBase；
- * - 其余情况默认 Supabase。
- */
-export type BackendTarget = 'supabase' | 'cloudbase';
-
-export function getBackendTarget(): BackendTarget {
-  const target = (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase();
-
-  const hasSupabase = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-  const hasCloudBase = getCloudBaseConfig().isConfigured;
-
-  if (target === 'cloudbase') return 'cloudbase';
-
-  // 显式 supabase 优先，避免写死的 CloudBase 默认值影响本地 Supabase 模式
-  if (target === 'supabase') {
-    return hasSupabase ? 'supabase' : 'cloudbase';
-  }
-
-  // 只要 CloudBase 配置可用（包括写死的默认值），就优先走 CloudBase
-  if (hasCloudBase) return 'cloudbase';
-
-  if (hasSupabase) return 'supabase';
-
-  // 没有任何显式配置时按 CloudBase 处理，避免云托管环境误弹 Supabase 登录
-  return 'cloudbase';
-}
-
 type TcbModule = typeof import('@cloudbase/js-sdk');
 type TcbApp = ReturnType<TcbModule['init']>;
 
 let cloudbaseApp: TcbApp | null = null;
+
+export type LedgerWriteValues = Record<string, unknown>;
+export type LedgerWriteRows = LedgerWriteValues | LedgerWriteValues[];
 
 function errorMessageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -44,16 +15,13 @@ function errorMessageOf(error: unknown): string {
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return '查询 ledger 失败';
+  return 'CloudBase 操作失败';
 }
 
-/** Supabase 客户端按需加载，CloudBase 构建不需要 Supabase 环境变量 */
-async function loadSupabaseClient() {
-  const { getSupabaseClient } = await import('./supabaseClient');
-  return getSupabaseClient();
+function isCloudBaseDocumentMode(): boolean {
+  return getCloudBaseConfig().dbMode === 'document';
 }
 
-/** CloudBase JS SDK 按需加载，避免在 Next.js 预渲染阶段执行 Node 适配器 */
 async function getCloudBaseApp(): Promise<TcbApp> {
   if (cloudbaseApp) return cloudbaseApp;
 
@@ -84,11 +52,63 @@ async function getCloudBaseApp(): Promise<TcbApp> {
   return cloudbaseApp;
 }
 
-/** CloudBase 匿名登录；失败时由页面决定是否继续使用 Publishable Key */
+/** API Route 等 Node 环境使用 REST，避免 CloudBase JS SDK 的 Node 适配器报错 */
+function shouldUseCloudBaseRest(): boolean {
+  return getCloudBaseConfig().dbMode === 'postgres' && typeof window === 'undefined';
+}
+
+async function cloudBaseRestRequest<T>(
+  table: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    query?: string;
+    body?: unknown;
+  } = {},
+): Promise<T> {
+  const { envId, publishableKey, region } = getCloudBaseConfig();
+  const query = options.query ? `?${options.query}` : '';
+  const url = `https://${envId}.api.tcloudbasegateway.com/v1/rdb/rest/${encodeURIComponent(
+    table,
+  )}${query}`;
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${publishableKey}`,
+    'X-TCB-Region': region,
+    Accept: 'application/json',
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(url, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    cache: 'no-store',
+  });
+
+  const text = await response.text();
+
+  if (!response.ok) {
+    let message = text;
+    try {
+      const parsed = JSON.parse(text) as { message?: unknown; error?: unknown };
+      if (typeof parsed.message === 'string') message = parsed.message;
+      else if (typeof parsed.error === 'string') message = parsed.error;
+    } catch {
+      // 保留原始文本
+    }
+    throw new Error(message || `CloudBase REST 请求失败（${response.status}）`);
+  }
+
+  if (response.status === 204 || !text) return null as T;
+  return JSON.parse(text) as T;
+}
+
 export async function signInCloudBaseAnonymously(): Promise<void> {
   const app = await getCloudBaseApp();
 
-  // 已有会话就不重复创建匿名用户
   try {
     const { data, error } = await app.auth.getSession();
     if (!error && data.session) return;
@@ -99,102 +119,55 @@ export async function signInCloudBaseAnonymously(): Promise<void> {
   await app.auth.signInAnonymously({});
 }
 
-/**
- * 统一读取 ledger 整张表，返回数组给页面使用。
- *
- * Supabase:  supabase.from('ledger').select('*')
- * CloudBase: app.rdb().from('ledger').select()
- *
- * 注意：CloudBase 的 database().collection() 是文档型数据库写法；
- * PostgreSQL 版必须用 rdb()，两者不能混用。
- */
-export async function fetchLedgerData(): Promise<DeviceRow[]> {
-  if (getBackendTarget() === 'cloudbase') {
+async function fetchTableRows<T>(table: string): Promise<T[]> {
+  if (isCloudBaseDocumentMode()) {
     const app = await getCloudBaseApp();
+    const { data } = await app.database().collection(table).get();
+    if (!Array.isArray(data)) return [];
 
-    // CloudBase 有两种数据库：PostgreSQL 用 rdb()，文档型才用 database().collection()
-    const cloudbaseDb = getCloudBaseConfig().dbMode;
-
-    if (cloudbaseDb === 'document') {
-      const { data } = await app.database().collection('ledger').get();
-      if (!Array.isArray(data)) return [];
-
-      // 文档型数据库的主键可能叫 _id，统一补成 id 供表格/抽屉使用
-      return data.map((row) => {
-        const record = row as Record<string, unknown>;
-        return { ...record, id: record.id ?? record._id } as unknown as DeviceRow;
-      });
-    }
-
-    const { data, error } = await app.rdb().from('ledger').select();
-    if (error) throw new Error(errorMessageOf(error));
-    return Array.isArray(data) ? (data as DeviceRow[]) : [];
+    return data.map((row) => {
+      const record = row as Record<string, unknown>;
+      return { ...record, id: record.id ?? record._id } as unknown as T;
+    });
   }
 
-  const supabase = await loadSupabaseClient();
-  if (!supabase) {
-    throw new Error(
-      'Supabase 未配置：请设置 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY，或改用 NEXT_PUBLIC_TARGET=cloudbase',
-    );
+  if (shouldUseCloudBaseRest()) {
+    const rows = await cloudBaseRestRequest<T[]>(table, { query: 'select=*' });
+    return Array.isArray(rows) ? rows : [];
   }
 
-  const { data, error } = await supabase.from('ledger').select('*');
-
+  const app = await getCloudBaseApp();
+  const { data, error } = await app.rdb().from(table).select();
   if (error) throw new Error(errorMessageOf(error));
-  return Array.isArray(data) ? (data as DeviceRow[]) : [];
+  return Array.isArray(data) ? (data as T[]) : [];
 }
 
-/* ------------------------------ 写入 ------------------------------ */
-
-export type LedgerWriteValues = Record<string, unknown>;
-export type LedgerWriteRows = LedgerWriteValues | LedgerWriteValues[];
-
-function isCloudBaseDocumentMode(): boolean {
-  return getCloudBaseConfig().dbMode === 'document';
-}
-
-async function getSupabaseOrThrow() {
-  const supabase = await loadSupabaseClient();
-  if (!supabase) {
-    throw new Error(
-      'Supabase 未配置：请设置 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY，或改用 NEXT_PUBLIC_TARGET=cloudbase',
-    );
-  }
-  return supabase;
-}
-
-/** 新增一行或多行 ledger 数据 */
-export async function createLedgerRows(rows: LedgerWriteRows): Promise<void> {
-  if (getBackendTarget() === 'cloudbase') {
+async function insertTableRows(table: string, rows: LedgerWriteRows): Promise<void> {
+  if (isCloudBaseDocumentMode()) {
     const app = await getCloudBaseApp();
-
-    if (isCloudBaseDocumentMode()) {
-      const collection = app.database().collection('ledger');
-      const list = Array.isArray(rows) ? rows : [rows];
-      for (const row of list) {
-        await collection.add(row);
-      }
-      return;
+    const collection = app.database().collection(table);
+    const list = Array.isArray(rows) ? rows : [rows];
+    for (const row of list) {
+      await collection.add(row);
     }
-
-    const query = Array.isArray(rows)
-      ? app.rdb().from('ledger').insert(rows)
-      : app.rdb().from('ledger').insert(rows);
-    const { error } = await query;
-    if (error) throw new Error(errorMessageOf(error));
     return;
   }
 
-  const supabase = await getSupabaseOrThrow();
+  if (shouldUseCloudBaseRest()) {
+    await cloudBaseRestRequest(table, { method: 'POST', body: rows });
+    return;
+  }
+
+  const app = await getCloudBaseApp();
   const query = Array.isArray(rows)
-    ? supabase.from('ledger').insert(rows)
-    : supabase.from('ledger').insert(rows);
+    ? app.rdb().from(table).insert(rows)
+    : app.rdb().from(table).insert(rows);
   const { error } = await query;
   if (error) throw new Error(errorMessageOf(error));
 }
 
-/** 按 id 更新一行 ledger 数据 */
-export async function updateLedgerRow(
+async function updateTableRow(
+  table: string,
   id: string | number,
   values: LedgerWriteValues,
 ): Promise<void> {
@@ -202,44 +175,102 @@ export async function updateLedgerRow(
     throw new Error('缺少记录 id，无法更新。');
   }
 
-  if (getBackendTarget() === 'cloudbase') {
+  if (isCloudBaseDocumentMode()) {
     const app = await getCloudBaseApp();
-
-    if (isCloudBaseDocumentMode()) {
-      await app.database().collection('ledger').doc(String(id)).update(values);
-      return;
-    }
-
-    const { error } = await app.rdb().from('ledger').update(values).eq('id', id);
-    if (error) throw new Error(errorMessageOf(error));
+    await app.database().collection(table).doc(String(id)).update(values);
     return;
   }
 
-  const supabase = await getSupabaseOrThrow();
-  const { error } = await supabase.from('ledger').update(values).eq('id', id);
+  if (shouldUseCloudBaseRest()) {
+    await cloudBaseRestRequest(table, {
+      method: 'PATCH',
+      query: `id=eq.${encodeURIComponent(String(id))}`,
+      body: values,
+    });
+    return;
+  }
+
+  const app = await getCloudBaseApp();
+  const { error } = await app.rdb().from(table).update(values).eq('id', id);
   if (error) throw new Error(errorMessageOf(error));
 }
 
-/** 按 id 删除一行 ledger 数据 */
-export async function deleteLedgerRow(id: string | number): Promise<void> {
+async function deleteTableRow(table: string, id: string | number): Promise<void> {
   if (id === undefined || id === null || id === '') {
     throw new Error('缺少记录 id，无法删除。');
   }
 
-  if (getBackendTarget() === 'cloudbase') {
+  if (isCloudBaseDocumentMode()) {
     const app = await getCloudBaseApp();
-
-    if (isCloudBaseDocumentMode()) {
-      await app.database().collection('ledger').doc(String(id)).remove();
-      return;
-    }
-
-    const { error } = await app.rdb().from('ledger').delete().eq('id', id);
-    if (error) throw new Error(errorMessageOf(error));
+    await app.database().collection(table).doc(String(id)).remove();
     return;
   }
 
-  const supabase = await getSupabaseOrThrow();
-  const { error } = await supabase.from('ledger').delete().eq('id', id);
+  if (shouldUseCloudBaseRest()) {
+    await cloudBaseRestRequest(table, {
+      method: 'DELETE',
+      query: `id=eq.${encodeURIComponent(String(id))}`,
+    });
+    return;
+  }
+
+  const app = await getCloudBaseApp();
+  const { error } = await app.rdb().from(table).delete().eq('id', id);
   if (error) throw new Error(errorMessageOf(error));
+}
+
+/* ------------------------------ Ledger ------------------------------ */
+
+export async function fetchLedgerData(): Promise<DeviceRow[]> {
+  return fetchTableRows<DeviceRow>('ledger');
+}
+
+export async function createLedgerRows(rows: LedgerWriteRows): Promise<void> {
+  await insertTableRows('ledger', rows);
+}
+
+export async function updateLedgerRow(
+  id: string | number,
+  values: LedgerWriteValues,
+): Promise<void> {
+  await updateTableRow('ledger', id, values);
+}
+
+export async function deleteLedgerRow(id: string | number): Promise<void> {
+  await deleteTableRow('ledger', id);
+}
+
+/* ------------------------------ Todos ------------------------------ */
+
+export type TodoStatus = 'pending' | 'done';
+
+export type TodoRow = {
+  id: string | number;
+  title: string;
+  status: TodoStatus;
+  due_date: string | null;
+  created_at: string | null;
+};
+
+export type CreateTodoInput = {
+  title: string;
+  due_date: string | null;
+  status?: TodoStatus;
+  created_at?: string;
+};
+
+export async function fetchTodos(): Promise<TodoRow[]> {
+  return fetchTableRows<TodoRow>('todos');
+}
+
+export async function createTodo(input: CreateTodoInput): Promise<void> {
+  await insertTableRows('todos', input);
+}
+
+export async function updateTodoStatus(id: string | number, status: TodoStatus): Promise<void> {
+  await updateTableRow('todos', id, { status });
+}
+
+export async function deleteTodo(id: string | number): Promise<void> {
+  await deleteTableRow('todos', id);
 }

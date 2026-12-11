@@ -1,10 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { getSupabaseClient } from '@/lib/supabaseClient';
-import { fetchLedgerData, getBackendTarget, signInCloudBaseAnonymously } from '@/lib/dbClient';
-import { getCloudBaseConfig } from '@/lib/tcbClient';
+import { fetchLedgerData, signInCloudBaseAnonymously } from '@/lib/dbClient';
 import {
   getDepartments,
   getDeviceStatus,
@@ -12,8 +9,6 @@ import {
   getStats,
   type DeviceRow,
 } from '@/lib/ledger';
-import LoginScreen from '@/components/LoginScreen';
-import ChangePasswordDialog from '@/components/ChangePasswordDialog';
 import StatsBoard from '@/components/StatsBoard';
 import DeviceTable from '@/components/DeviceTable';
 import DeviceDrawer from '@/components/DeviceDrawer';
@@ -21,24 +16,7 @@ import ImportDialog from '@/components/ImportDialog';
 
 type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 
-const BACKEND = getBackendTarget();
-const EXPLICIT_CLOUDBASE =
-  (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'cloudbase';
-const HAS_SUPABASE_ENV = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-);
-const EXPLICIT_SUPABASE =
-  (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'supabase' && HAS_SUPABASE_ENV;
-const HAS_CLOUDBASE_ENV = getCloudBaseConfig().isConfigured;
-const CLOUDBASE_MODE =
-  EXPLICIT_CLOUDBASE ||
-  (!EXPLICIT_SUPABASE && (HAS_CLOUDBASE_ENV || BACKEND === 'cloudbase'));
-
-if (EXPLICIT_CLOUDBASE) {
-  console.log('当前为 CloudBase 模式，直接进入看板');
-}
-
-const BACKEND_LABEL = BACKEND === 'cloudbase' ? 'CloudBase' : 'Supabase';
+const BACKEND_LABEL = 'CloudBase';
 
 const RANK: Record<string, number> = { expired: 0, soon: 1, ok: 2, unknown: 3 };
 
@@ -49,17 +27,6 @@ function errorMessageOf(error: unknown): string {
   }
   if (error instanceof Error) return error.message;
   return '请求失败，请稍后重试。';
-}
-
-function FullScreenLoader() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="flex flex-col items-center gap-3 text-slate-500">
-        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
-        <p className="text-sm">正在检查登录状态…</p>
-      </div>
-    </div>
-  );
 }
 
 function TableSkeleton() {
@@ -85,11 +52,9 @@ function TableSkeleton() {
 }
 
 export default function Home() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [rows, setRows] = useState<DeviceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
@@ -101,45 +66,10 @@ export default function Home() {
   const [selected, setSelected] = useState<DeviceRow | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [pwdOpen, setPwdOpen] = useState(false);
-
-  const applySession = useCallback((next: Session | null) => {
-    setSession((previous) => {
-      if (previous === next) return previous;
-      if (previous && next && previous.access_token === next.access_token) return previous;
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (CLOUDBASE_MODE) return;
-
-    let active = true;
-    const supabase = getSupabaseClient();
-
-    if (!supabase) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSession(null);
-      return;
-    }
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) applySession(data.session);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      applySession(nextSession);
-    });
-
-    return () => {
-      active = false;
-      listener.subscription.unsubscribe();
-    };
-  }, [applySession]);
 
   const loadRows = useCallback(async () => {
     try {
-      // 根据 NEXT_PUBLIC_TARGET 统一走 Supabase 或 CloudBase
+      // CloudBase：读取 ledger 整张表
       const list = await fetchLedgerData();
       if (list.length === 0) {
         console.warn('[ledger] 查询返回 0 行，请检查表数据与访问权限。');
@@ -157,14 +87,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!CLOUDBASE_MODE) {
-      if (!session) return;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      void loadRows();
-      return;
-    }
-
-    // CloudBase 模式：先匿名登录，失败也继续用 Publishable Key 进入看板
+    // 全量 CloudBase：先匿名登录，失败也继续用 Publishable Key 进入看板
     void (async () => {
       try {
         await signInCloudBaseAnonymously();
@@ -173,7 +96,7 @@ export default function Home() {
       }
       await loadRows();
     })();
-  }, [session, loadRows]);
+  }, [loadRows]);
 
   const stats = useMemo(() => getStats(rows), [rows]);
   const deptOptions = useMemo(() => getDepartments(rows), [rows]);
@@ -198,8 +121,6 @@ export default function Home() {
       .sort((a, b) => RANK[getDeviceStatus(a).tone] - RANK[getDeviceStatus(b).tone]);
   }, [rows, tab, dept, inspector, keyword]);
 
-  const email = session?.user.email ?? '已登录用户';
-  const initial = email.slice(0, 1).toUpperCase();
   const hasFilters = Boolean(dept || inspector || keyword.trim());
 
   const tabs: Array<{ key: TabKey; label: string; count: number }> = [
@@ -213,31 +134,9 @@ export default function Home() {
     ? `更新于 ${updatedAt.toLocaleTimeString('zh-CN', { hour12: false })}`
     : '尚未加载';
 
-  const handleSignedIn = (nextSession: Session) => {
-    applySession(nextSession);
-    setLoading(true);
-  };
-
   const handleRefresh = () => {
     setRefreshing(true);
     void loadRows();
-  };
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      const supabase = getSupabaseClient();
-      if (supabase) await supabase.auth.signOut();
-    } catch {
-      // 网络异常时仍然清理本地界面状态
-    }
-    setSession(null);
-    setRows([]);
-    setSelected(null);
-    setDrawerOpen(false);
-    setImportOpen(false);
-    setPwdOpen(false);
-    setSigningOut(false);
   };
 
   const clearFilters = () => {
@@ -245,11 +144,6 @@ export default function Home() {
     setInspector('');
     setKeyword('');
   };
-
-  if (!CLOUDBASE_MODE) {
-    if (session === undefined) return <FullScreenLoader />;
-    if (!session) return <LoginScreen onSuccess={handleSignedIn} />;
-  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -280,37 +174,10 @@ export default function Home() {
 
           <div className="ml-auto flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="hidden text-xs text-slate-400 lg:inline">{updatedLabel}</span>
-
-            {!CLOUDBASE_MODE ? (
-              <>
-                <div className="hidden items-center gap-2 md:flex">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600">
-                    {initial}
-                  </span>
-                  <span className="max-w-[180px] truncate text-xs text-slate-500">{email}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPwdOpen(true)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-                >
-                  修改密码
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  disabled={signingOut}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {signingOut ? '退出中…' : '退出登录'}
-                </button>
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                CloudBase · 匿名访问
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              {BACKEND_LABEL} · 匿名访问
+            </span>
           </div>
         </div>
       </header>
@@ -540,9 +407,6 @@ export default function Home() {
         />
       ) : null}
       {importOpen ? <ImportDialog onClose={() => setImportOpen(false)} onRefresh={loadRows} /> : null}
-      {!CLOUDBASE_MODE && pwdOpen ? (
-        <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} />
-      ) : null}
     </div>
   );
 }
