@@ -2,6 +2,7 @@ export type DeviceRow = {
   id: number | string;
   device_no: string | null;
   device_name: string | null;
+  device_category: string | null;
   install_addr: string | null;
   use_dept: string | null;
   device_type: string | null;

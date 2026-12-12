@@ -119,10 +119,18 @@ export async function signInCloudBaseAnonymously(): Promise<void> {
   await app.auth.signInAnonymously({});
 }
 
-async function fetchTableRows<T>(table: string): Promise<T[]> {
+export type DeviceCategory = 'special' | 'emission' | 'motor';
+
+type TableFilters = Record<string, string | number>;
+
+async function fetchTableRows<T>(table: string, filters?: TableFilters): Promise<T[]> {
   if (isCloudBaseDocumentMode()) {
     const app = await getCloudBaseApp();
-    const { data } = await app.database().collection(table).get();
+    const collection = app.database().collection(table);
+    const { data } =
+      filters && Object.keys(filters).length > 0
+        ? await collection.where(filters).get()
+        : await collection.get();
     if (!Array.isArray(data)) return [];
 
     return data.map((row) => {
@@ -132,12 +140,24 @@ async function fetchTableRows<T>(table: string): Promise<T[]> {
   }
 
   if (shouldUseCloudBaseRest()) {
-    const rows = await cloudBaseRestRequest<T[]>(table, { query: 'select=*' });
+    const params = new URLSearchParams({ select: '*' });
+    if (filters) {
+      for (const [key, value] of Object.entries(filters)) {
+        params.set(key, `eq.${value}`);
+      }
+    }
+    const rows = await cloudBaseRestRequest<T[]>(table, { query: params.toString() });
     return Array.isArray(rows) ? rows : [];
   }
 
   const app = await getCloudBaseApp();
-  const { data, error } = await app.rdb().from(table).select();
+  let query = app.rdb().from(table).select();
+  if (filters) {
+    for (const [key, value] of Object.entries(filters)) {
+      query = query.eq(key, value);
+    }
+  }
+  const { data, error } = await query;
   if (error) throw new Error(errorMessageOf(error));
   return Array.isArray(data) ? (data as T[]) : [];
 }
@@ -221,8 +241,11 @@ async function deleteTableRow(table: string, id: string | number): Promise<void>
 
 /* ------------------------------ Ledger ------------------------------ */
 
-export async function fetchLedgerData(): Promise<DeviceRow[]> {
-  return fetchTableRows<DeviceRow>('ledger');
+export async function fetchLedgerData(category?: DeviceCategory): Promise<DeviceRow[]> {
+  return fetchTableRows<DeviceRow>(
+    'ledger',
+    category ? { device_category: category } : undefined,
+  );
 }
 
 export async function createLedgerRows(rows: LedgerWriteRows): Promise<void> {

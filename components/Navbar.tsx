@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const NAV_ITEMS = [
-  { href: '/', label: '📁 特种设备' },
   { href: '/todos', label: '✅ 点检待办' },
+  { href: '/database', label: '🗄️ 数据库' },
+  { href: '/knowledge', label: '📚 知识库' },
 ] as const;
 
 export default function Navbar() {
@@ -15,14 +16,14 @@ export default function Navbar() {
     <nav className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link
-          href="/"
+          href="/todos"
           className="mr-3 hidden shrink-0 text-sm font-semibold tracking-tight text-slate-900 sm:block"
         >
-          宝钢除尘设备管理
+          宝钢除尘智能点检
         </Link>
 
         {NAV_ITEMS.map((item) => {
-          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
           return (
             <Link

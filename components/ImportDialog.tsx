@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { createLedgerRows } from '../lib/dbClient';
+import { createLedgerRows, type DeviceCategory } from '../lib/dbClient';
 import { FIELD_LABELS } from '../lib/deviceSchema';
 import { buildImportPreview, buildImportPreviewFromTable, type ImportPreview } from '../lib/importLedger';
 import { parseWorkbookToTable } from '../lib/xlsxImport';
 
 type ImportDialogProps = {
+  deviceCategory?: DeviceCategory;
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
 };
@@ -21,7 +22,11 @@ function errorTextOf(error: unknown): string {
   return '导入失败，请稍后重试。';
 }
 
-export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) {
+export default function ImportDialog({
+  deviceCategory,
+  onClose,
+  onRefresh,
+}: ImportDialogProps) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +94,12 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
     try {
       for (let index = 0; index < preview.rows.length; index += BATCH_SIZE) {
         const chunk = preview.rows.slice(index, index + BATCH_SIZE);
-        await createLedgerRows(chunk);
+        await createLedgerRows(
+          chunk.map((row) => ({
+            ...row,
+            device_category: deviceCategory ?? 'special',
+          })),
+        );
         setImported(Math.min(index + chunk.length, preview.rows.length));
       }
       await onRefresh();

@@ -5,6 +5,7 @@ import {
   createLedgerRows,
   deleteLedgerRow,
   updateLedgerRow,
+  type DeviceCategory,
 } from '../lib/dbClient';
 
 /* ------------------------------ 类型 ------------------------------ */
@@ -13,6 +14,7 @@ export type DeviceRecord = {
   id?: string | number | null;
   device_no?: string | null;
   device_name?: string | null;
+  device_category?: string | null;
   install_addr?: string | null;
   use_dept?: string | null;
   device_type?: string | null;
@@ -40,6 +42,7 @@ export type DeviceRecord = {
 
 export type DeviceDrawerProps = {
   device: DeviceRecord | null;
+  deviceCategory?: DeviceCategory;
   mode?: 'create' | 'edit';
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
@@ -239,11 +242,13 @@ function Section({
 
 function DeviceDrawerPanel({
   device,
+  deviceCategory,
   mode,
   onClose,
   onRefresh,
 }: {
   device: DeviceRecord | null;
+  deviceCategory?: DeviceCategory;
   mode: 'create' | 'edit';
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
@@ -308,6 +313,8 @@ function DeviceDrawerPanel({
       }
 
       payload.device_type = isPressure ? 'pressure' : 'special';
+      payload.device_category =
+        (device?.device_category as string | undefined) ?? deviceCategory ?? 'special';
       payload.updated_at = new Date().toISOString();
 
       if (isCreate) {
@@ -550,6 +557,7 @@ function DeviceDrawerPanel({
 
 export default function DeviceDrawer({
   device,
+  deviceCategory,
   mode = 'edit',
   onClose,
   onRefresh,
@@ -559,6 +567,7 @@ export default function DeviceDrawer({
     <DeviceDrawerPanel
       key={mode === 'create' ? 'create' : String(device?.id ?? 'device')}
       device={device}
+      deviceCategory={deviceCategory}
       mode={mode}
       onClose={onClose}
       onRefresh={onRefresh}
