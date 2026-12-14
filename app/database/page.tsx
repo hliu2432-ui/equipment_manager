@@ -13,6 +13,7 @@ import StatsBoard from '@/components/StatsBoard';
 import DeviceTable from '@/components/DeviceTable';
 import DeviceDrawer from '@/components/DeviceDrawer';
 import ImportDialog from '@/components/ImportDialog';
+import Toast, { type ToastMessage } from '@/components/Toast';
 
 type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 type DatabaseSection = 'equipment' | 'emission' | 'fan';
@@ -40,6 +41,12 @@ function errorMessageOf(error: unknown): string {
   }
   if (error instanceof Error) return error.message;
   return '请求失败，请稍后重试。';
+}
+
+function todayLocalDate(): string {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60_000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
 function TableSkeleton() {
@@ -80,6 +87,14 @@ export default function Home() {
   const [selected, setSelected] = useState<DeviceRow | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [generatingTodos, setGeneratingTodos] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -175,6 +190,67 @@ export default function Home() {
     setDept('');
     setInspector('');
     setKeyword('');
+  };
+
+  const handleGenerateTodos = async () => {
+    if (section !== 'equipment') return;
+
+    if (!inspector.trim()) {
+      setToast({ tone: 'error', message: '请先选择责任点检' });
+      return;
+    }
+
+    const expiredDevices = visibleRows.filter(
+      (row) => getDeviceStatus(row).tone === 'expired',
+    );
+
+    if (expiredDevices.length === 0) {
+      setToast({ tone: 'error', message: '当前点检人暂无过期设备' });
+      return;
+    }
+
+    setGeneratingTodos(true);
+
+    try {
+      const today = todayLocalDate();
+      const todos = expiredDevices.map((row) => ({
+        title: `检查 ${row.device_name || row.device_no || '设备'}`,
+        assignee: inspector.trim(),
+        priority: 'urgent',
+        due_date: today,
+        status: 'pending',
+      }));
+
+      const response = await fetch('/api/todos/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ todos }),
+      });
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+        throw new Error(
+          typeof body?.error === 'string' ? body.error : `生成失败（${response.status}）`,
+        );
+      }
+
+      const result = (await response.json()) as { count?: number };
+      const count = typeof result.count === 'number' ? result.count : todos.length;
+
+      setToast({
+        tone: 'success',
+        message: `成功为 ${inspector.trim()} 生成 ${count} 条过期设备点检任务！`,
+        actionHref: '/todos',
+        actionLabel: '去点检待办查看',
+      });
+    } catch (err) {
+      setToast({
+        tone: 'error',
+        message: err instanceof Error ? err.message : '生成点检任务失败',
+      });
+    } finally {
+      setGeneratingTodos(false);
+    }
   };
 
   return (
@@ -368,6 +444,18 @@ export default function Home() {
                   刷新
                 </button>
 
+                {section === 'equipment' ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateTodos()}
+                    disabled={generatingTodos || loading}
+                    className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span aria-hidden="true">⚡</span>
+                    {generatingTodos ? '生成中…' : '一键生成点检任务'}
+                  </button>
+                ) : null}
+
                 <button
                   type="button"
                   onClick={() => setImportOpen(true)}
@@ -469,6 +557,7 @@ export default function Home() {
           onRefresh={loadRows}
         />
       ) : null}
+      {toast ? <Toast toast={toast} onClose={() => setToast(null)} /> : null}
     </div>
   );
 }

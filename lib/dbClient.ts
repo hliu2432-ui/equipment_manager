@@ -266,11 +266,18 @@ export async function deleteLedgerRow(id: string | number): Promise<void> {
 /* ------------------------------ Todos ------------------------------ */
 
 export type TodoStatus = 'pending' | 'done';
+export type TodoPriority = 'urgent' | 'important' | 'normal';
+export type TodoTaskType = 'single' | 'recurring';
+export type TodoCycle = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 export type TodoRow = {
   id: string | number;
   title: string;
   status: TodoStatus;
+  priority: TodoPriority | null;
+  assignee: string | null;
+  task_type: TodoTaskType | null;
+  cycle: TodoCycle | null;
   due_date: string | null;
   created_at: string | null;
 };
@@ -279,6 +286,10 @@ export type CreateTodoInput = {
   title: string;
   due_date: string | null;
   status?: TodoStatus;
+  priority?: TodoPriority;
+  assignee?: string | null;
+  task_type?: TodoTaskType;
+  cycle?: TodoCycle | null;
   created_at?: string;
 };
 
@@ -290,8 +301,17 @@ export async function createTodo(input: CreateTodoInput): Promise<void> {
   await insertTableRows('todos', input);
 }
 
+export async function createTodos(inputs: CreateTodoInput[]): Promise<void> {
+  if (inputs.length === 0) return;
+  await insertTableRows('todos', inputs);
+}
+
 export async function updateTodoStatus(id: string | number, status: TodoStatus): Promise<void> {
   await updateTableRow('todos', id, { status });
+}
+
+export async function updateTodo(id: string | number, values: LedgerWriteValues): Promise<void> {
+  await updateTableRow('todos', id, values);
 }
 
 export async function deleteTodo(id: string | number): Promise<void> {
