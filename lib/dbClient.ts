@@ -215,6 +215,36 @@ async function updateTableRow(
   if (error) throw new Error(errorMessageOf(error));
 }
 
+async function updateTableRowBy(
+  table: string,
+  column: string,
+  value: string | number,
+  values: LedgerWriteValues,
+): Promise<void> {
+  if (value === undefined || value === null || value === '') {
+    throw new Error(`缺少记录 ${column}，无法更新。`);
+  }
+
+  if (isCloudBaseDocumentMode()) {
+    const app = await getCloudBaseApp();
+    await app.database().collection(table).doc(String(value)).update(values);
+    return;
+  }
+
+  if (shouldUseCloudBaseRest()) {
+    await cloudBaseRestRequest(table, {
+      method: 'PATCH',
+      query: `${encodeURIComponent(column)}=eq.${encodeURIComponent(String(value))}`,
+      body: values,
+    });
+    return;
+  }
+
+  const app = await getCloudBaseApp();
+  const { error } = await app.rdb().from(table).update(values).eq(column, value);
+  if (error) throw new Error(errorMessageOf(error));
+}
+
 async function deleteTableRow(table: string, id: string | number): Promise<void> {
   if (id === undefined || id === null || id === '') {
     throw new Error('缺少记录 id，无法删除。');
@@ -261,6 +291,65 @@ export async function updateLedgerRow(
 
 export async function deleteLedgerRow(id: string | number): Promise<void> {
   await deleteTableRow('ledger', id);
+}
+
+/* ------------------------------ Maintenance Projects ------------------------------ */
+
+export type MaintenanceProject = {
+  id?: string | number | null;
+  seq: string | number;
+  order_no: string | null;
+  project_name: string;
+  project_category?: string | null;
+  is_high_risk_work?: boolean | null;
+  inspector: string | null;
+  contractor: string | null;
+  week_days: string | null;
+  labor_main: number | null;
+  labor_sub: number | null;
+  total_labor: number | null;
+  cost: number | null;
+  risk_level: string | null;
+  remark: string | null;
+  week_range: string | null;
+};
+
+export type MaintenanceProjectInput = {
+  seq?: string | number;
+  order_no?: string | null;
+  project_name: string;
+  project_category?: string | null;
+  is_high_risk_work?: boolean | null;
+  inspector?: string | null;
+  contractor?: string | null;
+  week_days?: string | null;
+  labor_main?: number | null;
+  labor_sub?: number | null;
+  total_labor?: number | null;
+  cost?: number | null;
+  risk_level?: string | null;
+  remark?: string | null;
+  week_range?: string | null;
+};
+
+export async function fetchProjects(): Promise<MaintenanceProject[]> {
+  return fetchTableRows<MaintenanceProject>('maintenance_projects');
+}
+
+export async function createProject(values: MaintenanceProjectInput): Promise<void> {
+  await insertTableRows('maintenance_projects', values);
+}
+
+export async function createProjects(values: MaintenanceProjectInput[]): Promise<void> {
+  if (values.length === 0) return;
+  await insertTableRows('maintenance_projects', values);
+}
+
+export async function updateProject(
+  seq: string | number,
+  values: LedgerWriteValues,
+): Promise<void> {
+  await updateTableRowBy('maintenance_projects', 'seq', seq, values);
 }
 
 /* ------------------------------ Todos ------------------------------ */
