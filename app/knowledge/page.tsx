@@ -1,292 +1,284 @@
 'use client';
 
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState } from 'react';
 
-type CategoryKey = 'inspection' | 'safety' | 'operation' | 'emergency' | 'other';
-
-type KnowledgeDoc = {
-  id: string;
-  name: string;
-  content: string;
-  createdAt: string;
-};
-
-const CATEGORIES: Array<{ key: CategoryKey; label: string; hint: string }> = [
-  { key: 'inspection', label: '点检四大标准', hint: '点检标准、给油脂标准、维修技术标准、维修作业标准' },
-  { key: 'safety', label: '安全事故分析', hint: '事故案例、原因分析与防范措施' },
-  { key: 'operation', label: '设备操作规程', hint: '设备启停、运行与维护规程' },
-  { key: 'emergency', label: '应急预案', hint: '异常处置与应急响应流程' },
-  { key: 'other', label: '其他资料', hint: '培训材料、制度文件等' },
-];
-
-const INITIAL_DOCS: Record<CategoryKey, KnowledgeDoc[]> = {
-  inspection: [
-    {
-      id: 'sample-inspection',
-      name: '点检四大标准（示例）.md',
-      createdAt: '示例文档',
-      content: `# 点检四大标准
-
-## 1. 点检标准
-明确设备各部位的点检项目、点检方法、判定基准和点检周期。
-
-## 2. 给油脂标准
-明确润滑部位、油脂牌号、加注量和加注周期。
-
-## 3. 维修技术标准
-明确设备主要零部件的装配间隙、磨损极限和更换标准。
-
-## 4. 维修作业标准
-明确检修步骤、工时、工器具、备件和安全注意事项。
-
-> 本页面当前为静态知识库框架，可上传 .txt / .md 文件替换示例内容。`,
-    },
-  ],
-  safety: [
-    {
-      id: 'sample-safety',
-      name: '安全事故分析（示例）.md',
-      createdAt: '示例文档',
-      content: `# 安全事故分析
-
-## 案例背景
-某除尘系统储气罐安全阀未按期校验，运行中发生异常泄压。
-
-## 原因分析
-1. 安全阀校验计划未纳入点检待办；
-2. 到期提醒未闭环；
-3. 现场巡检未记录安全阀铅封状态。
-
-## 防范措施
-- 将安全阀校验纳入月度点检计划；
-- 到期前 30 天生成待办；
-- 点检时确认铅封、铭牌和校验标签。`,
-    },
-  ],
-  operation: [],
-  emergency: [],
-  other: [],
-};
-
-function todayLabel(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+async function readError(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: unknown; detail?: unknown };
+    if (typeof body.error === 'string' && body.error) return body.error;
+    if (typeof body.detail === 'string' && body.detail) return body.detail;
+  } catch {
+    // ignore
+  }
+  return `请求失败（${response.status}）`;
 }
 
 export default function KnowledgePage() {
-  const [activeCategory, setActiveCategory] = useState<CategoryKey>('inspection');
-  const [docs, setDocs] = useState<Record<CategoryKey, KnowledgeDoc[]>>(INITIAL_DOCS);
-  const [selectedId, setSelectedId] = useState<string | null>('sample-inspection');
+  const [source, setSource] = useState('');
+  const [text, setText] = useState('');
+  const [ingesting, setIngesting] = useState(false);
+  const [ingestMessage, setIngestMessage] = useState<string | null>(null);
+  const [ingestError, setIngestError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const activeDocs = docs[activeCategory];
-  const selectedDoc = useMemo(
-    () => activeDocs.find((doc) => doc.id === selectedId) ?? activeDocs[0] ?? null,
-    [activeDocs, selectedId],
-  );
+  const [question, setQuestion] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [sources, setSources] = useState<string[]>([]);
+  const [askError, setAskError] = useState<string | null>(null);
 
-  const activeCategoryMeta = CATEGORIES.find((item) => item.key === activeCategory) ?? CATEGORIES[0];
-
-  const switchCategory = (key: CategoryKey) => {
-    setActiveCategory(key);
-    setSelectedId(docs[key][0]?.id ?? null);
-  };
-
-  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handleFile = async (file: File | undefined) => {
     if (!file) return;
 
-    const content = await file.text();
-    const doc: KnowledgeDoc = {
-      id: `${Date.now()}-${file.name}`,
-      name: file.name,
-      content,
-      createdAt: todayLabel(),
-    };
+    setIngestError(null);
+    setIngestMessage(null);
 
-    setDocs((previous) => ({
-      ...previous,
-      [activeCategory]: [doc, ...previous[activeCategory]],
-    }));
-    setSelectedId(doc.id);
-    event.target.value = '';
+    try {
+      const content = await file.text();
+      setText(content);
+      if (!source.trim()) setSource(file.name);
+      setIngestMessage(`已读取文件：${file.name}，确认后点击“入库”。`);
+    } catch (error) {
+      setIngestError(error instanceof Error ? error.message : '文件读取失败');
+    }
   };
 
-  const handleNewText = () => {
-    const doc: KnowledgeDoc = {
-      id: `new-${Date.now()}`,
-      name: '未命名文档.txt',
-      content: '',
-      createdAt: todayLabel(),
-    };
+  const handleIngest = async () => {
+    if (ingesting) return;
 
-    setDocs((previous) => ({
-      ...previous,
-      [activeCategory]: [doc, ...previous[activeCategory]],
-    }));
-    setSelectedId(doc.id);
+    const nextSource = source.trim();
+    const nextText = text.trim();
+    if (!nextSource) {
+      setIngestError('请填写来源名称，例如文件名。');
+      return;
+    }
+    if (!nextText) {
+      setIngestError('请粘贴或上传知识文本。');
+      return;
+    }
+
+    setIngesting(true);
+    setIngestError(null);
+    setIngestMessage(null);
+
+    try {
+      const response = await fetch('/api/knowledge/ingest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: nextSource, text: nextText }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+
+      const result = (await response.json()) as {
+        chunks?: number;
+        chunk_index_start?: number;
+      };
+      setIngestMessage(
+        `入库成功：${result.chunks ?? 0} 个片段，起始 chunk_index = ${
+          result.chunk_index_start ?? 0
+        }。`,
+      );
+      setText('');
+    } catch (error) {
+      setIngestError(error instanceof Error ? error.message : '知识入库失败');
+    } finally {
+      setIngesting(false);
+    }
   };
 
-  const updateContent = (content: string) => {
-    if (!selectedDoc) return;
-    setDocs((previous) => ({
-      ...previous,
-      [activeCategory]: previous[activeCategory].map((doc) =>
-        doc.id === selectedDoc.id ? { ...doc, content } : doc,
-      ),
-    }));
+  const handleAsk = async () => {
+    if (asking) return;
+
+    const nextQuestion = question.trim();
+    if (!nextQuestion) {
+      setAskError('请输入问题。');
+      return;
+    }
+
+    setAsking(true);
+    setAskError(null);
+    setAnswer('');
+    setSources([]);
+
+    try {
+      const response = await fetch('/api/knowledge/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: nextQuestion }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+
+      const result = (await response.json()) as {
+        answer?: unknown;
+        sources?: unknown;
+      };
+      setAnswer(typeof result.answer === 'string' ? result.answer : '知识库中暂无相关文档');
+      setSources(
+        Array.isArray(result.sources)
+          ? result.sources.filter((item): item is string => typeof item === 'string')
+          : [],
+      );
+    } catch (error) {
+      setAskError(error instanceof Error ? error.message : '知识库问答失败');
+    } finally {
+      setAsking(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">知识库</h1>
-            <p className="mt-1 text-sm text-slate-500">沉淀点检标准、事故案例和作业文件。</p>
-          </div>
+      <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+            知识库
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            上传或粘贴制度、规程、案例，入库后基于知识片段问答。
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2">
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-800">文档入库</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                按空行分段，每块最多 1000 字；embedding 暂不生成。
+              </p>
+            </div>
+
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md,.csv,text/plain,text/markdown"
-              onChange={(event) => void handleUpload(event)}
+              accept=".txt,.md,.csv,text/plain,text/markdown,text/csv"
               className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                void handleFile(file);
+              }}
             />
             <button
               type="button"
-              onClick={handleNewText}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-            >
-              新建文本
-            </button>
-            <button
-              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
             >
-              上传文件
+              上传 .txt / .md / .csv
             </button>
           </div>
-        </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-            <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              分类
+          <div className="mt-4">
+            <label htmlFor="knowledge-source" className="mb-1.5 block text-xs font-semibold text-slate-600">
+              来源名称
+            </label>
+            <input
+              id="knowledge-source"
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+              placeholder="例如：特种设备点检标准.md"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+            />
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="knowledge-text" className="mb-1.5 block text-xs font-semibold text-slate-600">
+              知识文本
+            </label>
+            <textarea
+              id="knowledge-text"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              rows={10}
+              placeholder="在此粘贴知识内容，或先上传文本文件。"
+              className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+            />
+          </div>
+
+          {ingestError ? (
+            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {ingestError}
             </p>
-            <ul className="space-y-1">
-              {CATEGORIES.map((category) => {
-                const active = category.key === activeCategory;
-                const count = docs[category.key].length;
-
-                return (
-                  <li key={category.key}>
-                    <button
-                      type="button"
-                      onClick={() => switchCategory(category.key)}
-                      className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
-                        active
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium">{category.label}</span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                            active ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-slate-400">
-                        {category.hint}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <p className="mt-4 border-t border-slate-100 px-2 pt-3 text-[11px] leading-5 text-slate-400">
-              当前文档仅保存在本次页面会话中，刷新后会恢复示例内容。
+          ) : null}
+          {ingestMessage ? (
+            <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {ingestMessage}
             </p>
-          </aside>
+          ) : null}
 
-          <section className="min-h-[520px] rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-blue-600">{activeCategoryMeta.label}</p>
-                <h2 className="mt-0.5 truncate text-sm font-semibold text-slate-900">
-                  {selectedDoc ? selectedDoc.name : '文档展示区'}
-                </h2>
-              </div>
-              {selectedDoc ? (
-                <span className="text-xs text-slate-400">{selectedDoc.createdAt}</span>
-              ) : null}
-            </div>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void handleIngest()}
+              disabled={ingesting || !source.trim() || !text.trim()}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {ingesting ? '入库中…' : '入库'}
+            </button>
+          </div>
+        </section>
 
-            {selectedDoc ? (
-              <div className="grid grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)]">
-                <div className="border-b border-slate-100 p-3 xl:border-b-0 xl:border-r">
-                  <p className="px-1 pb-2 text-xs font-semibold text-slate-400">文档列表</p>
-                  <ul className="space-y-1">
-                    {activeDocs.map((doc) => {
-                      const active = doc.id === selectedDoc.id;
-                      return (
-                        <li key={doc.id}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(doc.id)}
-                            className={`w-full truncate rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                              active
-                                ? 'bg-slate-100 font-medium text-slate-900'
-                                : 'text-slate-500 hover:bg-slate-50'
-                            }`}
-                          >
-                            {doc.name}
-                          </button>
-                        </li>
-                      );
-                    })}
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">知识库问答</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              先在 knowledge_docs 中检索最多 5 个相关片段，再交给 DeepSeek 总结回答。
+            </p>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="knowledge-question" className="mb-1.5 block text-xs font-semibold text-slate-600">
+              问题
+            </label>
+            <textarea
+              id="knowledge-question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              rows={4}
+              placeholder="例如：安全阀多久校验一次？"
+              className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+            />
+          </div>
+
+          {askError ? (
+            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {askError}
+            </p>
+          ) : null}
+
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void handleAsk()}
+              disabled={asking || !question.trim()}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {asking ? '查询中…' : '提问'}
+            </button>
+          </div>
+
+          {answer ? (
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs font-semibold text-slate-500">回答</p>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">
+                {answer}
+              </p>
+
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <p className="text-xs font-semibold text-slate-500">来源</p>
+                {sources.length === 0 ? (
+                  <p className="mt-1 text-xs text-slate-400">暂无来源</p>
+                ) : (
+                  <ul className="mt-1 space-y-1">
+                    {sources.map((item) => (
+                      <li key={item} className="text-xs text-slate-600">
+                        · {item}
+                      </li>
+                    ))}
                   </ul>
-                </div>
-
-                <div className="min-w-0 p-4 sm:p-5">
-                  <textarea
-                    value={selectedDoc.content}
-                    onChange={(event) => updateContent(event.target.value)}
-                    spellCheck={false}
-                    placeholder="在这里粘贴或编辑文本内容…"
-                    className="h-[430px] w-full resize-none rounded-xl border border-slate-200 bg-slate-50/60 p-4 font-mono text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
-                  />
-                  <p className="mt-2 text-right text-[11px] text-slate-400">
-                    支持 .txt / .md / .csv，直接编辑后仅保存在当前会话
-                  </p>
-                </div>
+                )}
               </div>
-            ) : (
-              <div className="flex min-h-[440px] flex-col items-center justify-center px-6 py-16 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xl text-slate-400">
-                  📚
-                </span>
-                <h3 className="mt-4 text-sm font-semibold text-slate-700">该分类暂无文档</h3>
-                <p className="mt-1 text-xs text-slate-400">上传 .txt / .md 文件，或新建文本开始编辑。</p>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                >
-                  上传文件
-                </button>
-              </div>
-            )}
-          </section>
-        </div>
+            </div>
+          ) : null}
+        </section>
       </main>
     </div>
   );
