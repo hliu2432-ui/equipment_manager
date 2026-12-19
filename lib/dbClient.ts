@@ -63,6 +63,7 @@ async function cloudBaseRestRequest<T>(
     method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     query?: string;
     body?: unknown;
+    headers?: Record<string, string>;
   } = {},
 ): Promise<T> {
   const { envId, publishableKey, region } = getCloudBaseConfig();
@@ -80,6 +81,8 @@ async function cloudBaseRestRequest<T>(
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
+
+  if (options.headers) Object.assign(headers, options.headers);
 
   const response = await fetch(url, {
     method: options.method ?? 'GET',
@@ -117,6 +120,50 @@ export async function signInCloudBaseAnonymously(): Promise<void> {
   }
 
   await app.auth.signInAnonymously({});
+}
+
+/**
+ * 读取当前 CloudBase 会话中的用户姓名。
+ * 未登录、匿名用户或会话中无姓名时返回 null，由前端提示先选择点检员。
+ */
+export async function getCurrentUserName(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const app = await getCloudBaseApp();
+    const { data } = await app.auth.getSession();
+    const session = data?.session as unknown as {
+      user?: {
+        name?: unknown;
+        nickname?: unknown;
+        username?: unknown;
+        user_metadata?: { name?: unknown };
+      };
+    } | null;
+    const user = session?.user;
+    const candidates = [user?.name, user?.nickname, user?.username, user?.user_metadata?.name];
+
+    for (const value of candidates) {
+      if (typeof value !== 'string') continue;
+      const name = value.trim();
+      if (name && name.toLowerCase() !== 'anonymous') return name;
+    }
+  } catch {
+    // 忽略会话读取失败，返回 null
+  }
+
+  return null;
+}
+
+export type Inspector = {
+  id: string | number;
+  name: string;
+  employee_no: string | null;
+  department: string | null;
+};
+
+export async function fetchInspectors(): Promise<Inspector[]> {
+  return fetchTableRows<Inspector>('inspectors');
 }
 
 export type DeviceCategory = 'special' | 'emission' | 'motor';
@@ -365,6 +412,7 @@ export type TodoRow = {
   status: TodoStatus;
   priority: TodoPriority | null;
   assignee: string | null;
+  inspector_id: string | number | null;
   task_type: TodoTaskType | null;
   cycle: TodoCycle | null;
   due_date: string | null;
@@ -377,6 +425,7 @@ export type CreateTodoInput = {
   status?: TodoStatus;
   priority?: TodoPriority;
   assignee?: string | null;
+  inspector_id?: string | number | null;
   task_type?: TodoTaskType;
   cycle?: TodoCycle | null;
   created_at?: string;
@@ -388,6 +437,55 @@ export async function fetchTodos(): Promise<TodoRow[]> {
 
 export async function createTodo(input: CreateTodoInput): Promise<void> {
   await insertTableRows('todos', input);
+}
+
+async function insertRecordReturningId(
+  table: string,
+  input: object,
+): Promise<string | number | null> {
+  if (isCloudBaseDocumentMode()) {
+    const app = await getCloudBaseApp();
+    const result = await app.database().collection(table).add(input);
+    const record = result as { id?: string | number; _id?: string | number };
+    return record.id ?? record._id ?? null;
+  }
+
+  if (shouldUseCloudBaseRest()) {
+    const rows = await cloudBaseRestRequest<Array<{ id?: string | number }>>(table, {
+      method: 'POST',
+      body: input,
+      headers: { Prefer: 'return=representation' },
+    });
+    return Array.isArray(rows) ? rows[0]?.id ?? null : null;
+  }
+
+  const app = await getCloudBaseApp();
+  const { data, error } = await app
+    .rdb()
+    .from(table)
+    .insert(input as Record<string, unknown>)
+    .select('id')
+    .single();
+  if (error) throw new Error(errorMessageOf(error));
+  const record = data as { id?: string | number } | null;
+  return record?.id ?? null;
+}
+
+export async function createTodoReturningId(
+  input: CreateTodoInput,
+): Promise<string | number | null> {
+  return insertRecordReturningId('todos', input);
+}
+
+export type DailyReportInput = {
+  report_date: string;
+  content: string;
+};
+
+export async function createDailyReport(
+  input: DailyReportInput,
+): Promise<string | number | null> {
+  return insertRecordReturningId('daily_reports', input);
 }
 
 export async function createTodos(inputs: CreateTodoInput[]): Promise<void> {

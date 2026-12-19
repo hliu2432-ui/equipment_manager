@@ -1,13 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import type {
-  TodoCycle,
-  TodoPriority,
-  TodoRow,
-  TodoStatus,
-  TodoTaskType,
+import {
+  getCurrentUserName,
+  type Inspector,
+  type TodoCycle,
+  type TodoPriority,
+  type TodoRow,
+  type TodoStatus,
+  type TodoTaskType,
 } from '@/lib/dbClient';
+import TodoChatDrawer from '@/components/TodoChatDrawer';
 
 const PRIORITY_META: Record<TodoPriority, { label: string; dot: string; badge: string }> = {
   urgent: { label: '紧急', dot: 'bg-red-500', badge: 'bg-red-50 text-red-700' },
@@ -34,20 +37,26 @@ function todayLocal(): string {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function addCycleDate(base: string, cycle: TodoCycle): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(base);
-  const date = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)
-    : new Date();
+function inspectorLabel(inspector: Inspector): string {
+  return inspector.employee_no?.trim()
+    ? `${inspector.name}（${inspector.employee_no.trim()}）`
+    : inspector.name;
+}
 
-  date.setHours(12, 0, 0, 0);
-  if (cycle === 'daily') date.setDate(date.getDate() + 1);
-  else if (cycle === 'weekly') date.setDate(date.getDate() + 7);
-  else if (cycle === 'yearly') date.setFullYear(date.getFullYear() + 1);
-  else date.setMonth(date.getMonth() + 1);
+function parseInspectorName(value: string): string {
+  const text = value.trim();
+  if (!text) return '';
+  if (text.includes('-')) return text.slice(text.indexOf('-') + 1).trim();
+  return text;
+}
 
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+function storedCurrentUserName(): string | null {
+  if (typeof window === 'undefined') return null;
+  for (const key of ['currentUserName', 'userName', 'dsh_user_name']) {
+    const value = window.localStorage.getItem(key)?.trim();
+    if (value) return parseInspectorName(value);
+  }
+  return null;
 }
 
 function priorityOf(todo: TodoRow): TodoPriority {
@@ -158,7 +167,7 @@ function TaskItem({
 
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className={overdue ? 'font-medium text-red-600' : 'text-slate-400'}>
-            {recurring ? '下次执行' : '截止'}{' '}
+            {recurring ? '下次执行：' : '截止：'}
             {todo.due_date ? todo.due_date.slice(0, 10) : '未设置'}
           </span>
           <span className="text-slate-400">
@@ -181,12 +190,11 @@ function TaskItem({
 
 export default function TodosPage() {
   const [todos, setTodos] = useState<TodoRow[]>([]);
-  const [assigneeOptions, setAssigneeOptions] = useState<string[]>([]);
+  const [inspectors, setInspectors] = useState<Inspector[]>([]);
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [priority, setPriority] = useState<TodoPriority>('normal');
-  const [assignee, setAssignee] = useState('');
-  const [activeAssignee, setActiveAssignee] = useState('');
+  const [activeInspectorId, setActiveInspectorId] = useState('');
   const [taskType, setTaskType] = useState<TodoTaskType>('single');
   const [cycle, setCycle] = useState<TodoCycle>('weekly');
   const [showDone, setShowDone] = useState(false);
@@ -201,12 +209,12 @@ export default function TodosPage() {
     setToday(todayLocal());
   }, []);
 
-  const loadAssignees = useCallback(async () => {
+  const loadInspectors = useCallback(async () => {
     try {
-      const response = await fetch('/api/todos/assignees', { cache: 'no-store' });
+      const response = await fetch('/api/inspectors', { cache: 'no-store' });
       if (!response.ok) return;
-      const data = (await response.json()) as string[];
-      setAssigneeOptions(Array.isArray(data) ? data : []);
+      const data = (await response.json()) as Inspector[];
+      setInspectors(Array.isArray(data) ? data : []);
     } catch {
       // 点检员下拉加载失败不阻塞任务列表
     }
@@ -214,7 +222,9 @@ export default function TodosPage() {
 
   const loadTodos = useCallback(async () => {
     try {
-      const query = activeAssignee ? `?assignee=${encodeURIComponent(activeAssignee)}` : '';
+      const query = activeInspectorId
+        ? `?inspector_id=${encodeURIComponent(activeInspectorId)}`
+        : '';
       const response = await fetch(`/api/todos${query}`, { cache: 'no-store' });
       if (!response.ok) throw new Error(await readError(response));
 
@@ -226,17 +236,22 @@ export default function TodosPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeAssignee]);
+  }, [activeInspectorId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadAssignees();
-  }, [loadAssignees]);
+    void loadInspectors();
+  }, [loadInspectors]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTodos();
   }, [loadTodos]);
+
+  const selectedInspector = useMemo(
+    () => inspectors.find((item) => String(item.id) === activeInspectorId) ?? null,
+    [inspectors, activeInspectorId],
+  );
 
   const pendingTodos = useMemo(
     () =>
@@ -258,8 +273,8 @@ export default function TodosPage() {
     [todos],
   );
 
-  const handleAssigneeChange = (value: string) => {
-    setActiveAssignee(value);
+  const handleInspectorChange = (value: string) => {
+    setActiveInspectorId(value);
     setLoading(true);
     setShowDone(false);
   };
@@ -267,13 +282,12 @@ export default function TodosPage() {
   const handleTaskTypeChange = (nextType: TodoTaskType) => {
     setTaskType(nextType);
     if (nextType === 'recurring') {
-      setDueDate(addCycleDate(today || todayLocal(), cycle));
+      setDueDate(today || todayLocal());
     }
   };
 
   const handleCycleChange = (nextCycle: TodoCycle) => {
     setCycle(nextCycle);
-    setDueDate(addCycleDate(today || todayLocal(), nextCycle));
   };
 
   const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
@@ -284,6 +298,21 @@ export default function TodosPage() {
     if (!nextTitle) {
       setError('请填写待办内容');
       return;
+    }
+
+    let assigneeName = selectedInspector?.name ?? '';
+    let inspectorId: string | number | null = selectedInspector?.id ?? null;
+
+    if (!assigneeName) {
+      const currentUser =
+        (await getCurrentUserName()) ?? storedCurrentUserName();
+      if (!currentUser) {
+        setError('请先选择点检员');
+        return;
+      }
+      assigneeName = parseInspectorName(currentUser);
+      const matched = inspectors.find((item) => item.name === assigneeName);
+      inspectorId = matched?.id ?? null;
     }
 
     setAdding(true);
@@ -297,7 +326,8 @@ export default function TodosPage() {
           title: nextTitle,
           due_date: dueDate || null,
           priority,
-          assignee: assignee.trim() || activeAssignee || null,
+          assignee: assigneeName || null,
+          inspector_id: inspectorId,
           task_type: taskType,
           cycle: taskType === 'recurring' ? cycle : null,
         }),
@@ -307,10 +337,9 @@ export default function TodosPage() {
       setTitle('');
       setDueDate('');
       setPriority('normal');
-      setAssignee('');
       setTaskType('single');
       setCycle('weekly');
-      await Promise.all([loadTodos(), loadAssignees()]);
+      await Promise.all([loadTodos(), loadInspectors()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : '新增待办失败');
     } finally {
@@ -356,7 +385,7 @@ export default function TodosPage() {
       });
       if (!response.ok) throw new Error(await readError(response));
 
-      await Promise.all([loadTodos(), loadAssignees()]);
+      await loadTodos();
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除待办失败');
     } finally {
@@ -390,19 +419,19 @@ export default function TodosPage() {
           </label>
           <select
             id="assignee-filter"
-            value={activeAssignee}
-            onChange={(event) => handleAssigneeChange(event.target.value)}
+            value={activeInspectorId}
+            onChange={(event) => handleInspectorChange(event.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:max-w-xs"
           >
             <option value="">全部点检员</option>
-            {assigneeOptions.map((name) => (
-              <option key={name} value={name}>
-                {name}
+            {inspectors.map((inspector) => (
+              <option key={String(inspector.id)} value={String(inspector.id)}>
+                {inspectorLabel(inspector)}
               </option>
             ))}
           </select>
           <p className="mt-1.5 text-[11px] text-slate-400">
-            选项来自 todos 表中已有的责任点检名字。
+            选项来自 inspectors 表。
           </p>
         </div>
 
@@ -432,7 +461,7 @@ export default function TodosPage() {
             })}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_110px_140px_105px_120px_auto] xl:items-end">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_110px_140px_105px_auto] xl:items-end">
             <div className="min-w-0">
               <label htmlFor="todo-title" className="mb-1.5 block text-xs font-semibold text-slate-600">
                 待办内容
@@ -468,25 +497,15 @@ export default function TodosPage() {
 
             <div>
               <label htmlFor="todo-due" className="mb-1.5 block text-xs font-semibold text-slate-600">
-                {taskType === 'single' ? '截止日期' : '下次执行'}
+                {taskType === 'single' ? '截止日期' : '首次执行日期'}
               </label>
               <input
                 id="todo-due"
                 type="date"
                 value={dueDate}
-                readOnly={taskType === 'recurring' && cycle !== 'yearly'}
                 onChange={(event) => setDueDate(event.target.value)}
-                className={`w-full rounded-lg border px-3 py-2 text-sm shadow-sm outline-none transition ${
-                  taskType === 'recurring' && cycle !== 'yearly'
-                    ? 'border-slate-200 bg-slate-50 text-slate-600'
-                    : 'border-slate-200 bg-white text-slate-700 focus:border-blue-500 focus:ring-4 focus:ring-blue-100'
-                }`}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
               />
-              {taskType === 'recurring' && cycle !== 'yearly' ? (
-                <p className="mt-1 text-[11px] text-slate-400">按重复周期自动推算</p>
-              ) : taskType === 'recurring' && cycle === 'yearly' ? (
-                <p className="mt-1 text-[11px] text-slate-400">可手动调整首次执行日期</p>
-              ) : null}
             </div>
 
             <div>
@@ -503,19 +522,6 @@ export default function TodosPage() {
                 <option value="important">🟡 重要</option>
                 <option value="normal">🟢 普通</option>
               </select>
-            </div>
-
-            <div>
-              <label htmlFor="todo-assignee" className="mb-1.5 block text-xs font-semibold text-slate-600">
-                责任点检
-              </label>
-              <input
-                id="todo-assignee"
-                value={assignee}
-                onChange={(event) => setAssignee(event.target.value)}
-                placeholder={activeAssignee || '可选'}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-              />
             </div>
 
             <button
@@ -628,6 +634,11 @@ export default function TodosPage() {
           </div>
         )}
       </main>
+
+      <TodoChatDrawer
+        inspectorId={activeInspectorId}
+        inspectorName={selectedInspector?.name ?? ''}
+      />
     </div>
   );
 }

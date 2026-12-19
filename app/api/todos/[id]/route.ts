@@ -75,7 +75,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       if (todo.task_type === 'recurring') {
         const today = formatLocalDate(new Date());
         const due = todo.due_date?.slice(0, 10) ?? '';
-        const base = due > today ? due : today;
+        const base = due || today;
         const nextDue = nextCycleDate(base, cycleOf(todo.cycle));
 
         await updateTodo(id, { status: 'pending', due_date: nextDue });

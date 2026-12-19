@@ -1,6 +1,7 @@
 import { connection, NextResponse } from 'next/server';
 import {
   createTodo,
+  fetchInspectors,
   fetchTodos,
   type TodoCycle,
   type TodoPriority,
@@ -30,35 +31,32 @@ function formatLocalDate(date: Date): string {
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function nextCycleDate(base: string | null, cycle: TodoCycle): string {
-  const match = base ? /^(\d{4})-(\d{2})-(\d{2})/.exec(base) : null;
-  const date = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)
-    : new Date();
-
-  date.setHours(12, 0, 0, 0);
-
-  if (cycle === 'daily') date.setDate(date.getDate() + 1);
-  else if (cycle === 'weekly') date.setDate(date.getDate() + 7);
-  else if (cycle === 'yearly') date.setFullYear(date.getFullYear() + 1);
-  else date.setMonth(date.getMonth() + 1);
-
-  return formatLocalDate(date);
-}
-
 export async function GET(request: Request) {
   await connection();
 
   try {
-    const assignee = new URL(request.url).searchParams.get('assignee')?.trim() ?? '';
+    const searchParams = new URL(request.url).searchParams;
+    const inspectorId = searchParams.get('inspector_id')?.trim() ?? '';
+    const assignee = searchParams.get('assignee')?.trim() ?? '';
     const todos = await fetchTodos();
 
-    if (!assignee) return NextResponse.json(todos);
+    if (!inspectorId && !assignee) return NextResponse.json(todos);
 
     const keyword = assignee.toLowerCase();
-    const filtered = todos.filter(
-      (todo) => todo.assignee?.trim().toLowerCase() === keyword,
-    );
+    const inspectors = inspectorId ? await fetchInspectors() : [];
+    const selectedName = inspectors.find((item) => String(item.id) === inspectorId)?.name;
+
+    const filtered = todos.filter((todo) => {
+      if (inspectorId) {
+        if (String(todo.inspector_id ?? '') === inspectorId) return true;
+        return Boolean(
+          !todo.inspector_id &&
+            selectedName &&
+            todo.assignee?.trim().toLowerCase() === selectedName.toLowerCase(),
+        );
+      }
+      return todo.assignee?.trim().toLowerCase() === keyword;
+    });
 
     return NextResponse.json(filtered);
   } catch (error) {
@@ -72,6 +70,7 @@ export async function POST(request: Request) {
       title?: unknown;
       due_date?: unknown;
       assignee?: unknown;
+      inspector_id?: unknown;
       priority?: unknown;
       task_type?: unknown;
       cycle?: unknown;
@@ -97,6 +96,13 @@ export async function POST(request: Request) {
         ? body.assignee.trim()
         : null;
 
+    const inspectorId =
+      typeof body.inspector_id === 'string' && body.inspector_id.trim()
+        ? body.inspector_id.trim()
+        : typeof body.inspector_id === 'number'
+          ? body.inspector_id
+          : null;
+
     const taskType: TodoTaskType = body.task_type === 'recurring' ? 'recurring' : 'single';
     const cycle: TodoCycle =
       body.cycle === 'daily' ||
@@ -107,7 +113,7 @@ export async function POST(request: Request) {
         : 'weekly';
 
     const finalDueDate =
-      taskType === 'recurring' && !dueDate ? nextCycleDate(null, cycle) : dueDate;
+      taskType === 'recurring' && !dueDate ? formatLocalDate(new Date()) : dueDate;
 
     await createTodo({
       title,
@@ -115,6 +121,7 @@ export async function POST(request: Request) {
       status: 'pending',
       priority,
       assignee,
+      inspector_id: inspectorId,
       task_type: taskType,
       cycle: taskType === 'recurring' ? cycle : null,
       created_at: new Date().toISOString(),

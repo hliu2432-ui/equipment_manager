@@ -5,6 +5,7 @@ create table if not exists public.todos (
   status text not null default 'pending' check (status in ('pending', 'done')),
   priority text not null default 'normal' check (priority in ('urgent', 'important', 'normal')),
   assignee text,
+  inspector_id bigint,
   task_type text not null default 'single' check (task_type in ('single', 'recurring')),
   cycle text check (cycle in ('daily', 'weekly', 'monthly', 'yearly')),
   due_date date,
@@ -13,6 +14,7 @@ create table if not exists public.todos (
 
 -- 已有 todos 表时补字段
 alter table public.todos add column if not exists assignee text;
+alter table public.todos add column if not exists inspector_id bigint;
 alter table public.todos add column if not exists priority text not null default 'normal';
 alter table public.todos add column if not exists task_type text not null default 'single';
 alter table public.todos add column if not exists cycle text;
