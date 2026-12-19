@@ -5,9 +5,8 @@ import { usePathname } from 'next/navigation';
 
 const NAV_ITEMS = [
   { href: '/todos', label: '✅ 点检待办' },
-  { href: '/database', label: '🗄️ 数据库' },
+  { href: '/operations', label: '⚙️ 设备运维' },
   { href: '/knowledge', label: '📚 知识库' },
-  { href: '/projects', label: '🔧 检修项目' },
 ] as const;
 
 export default function Navbar() {

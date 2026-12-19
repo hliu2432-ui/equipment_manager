@@ -9,6 +9,21 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+
+  async redirects() {
+    return [
+      {
+        source: '/database',
+        destination: '/operations',
+        permanent: false,
+      },
+      {
+        source: '/projects',
+        destination: '/operations',
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "宝钢除尘智能点检",
-  description: "点检待办、设备数据库与知识库",
+  description: "点检待办、设备运维与知识库",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
