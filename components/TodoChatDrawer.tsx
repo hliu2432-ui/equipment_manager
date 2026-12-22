@@ -1,17 +1,89 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+type AgentToolEvent = {
+  id: string;
+  name: string;
+  arguments: string;
+  result: string;
+};
 
 type ChatMessage = {
   role: 'user' | 'assistant';
   content: string;
+  tools?: AgentToolEvent[];
 };
+
+const MAX_HISTORY_MESSAGES = 20;
 
 const INITIAL_MESSAGE: ChatMessage = {
   role: 'assistant',
   content:
-    '你好，我是点检助手。可以问我当前点检员的待办任务、逾期设备或台账到期情况。',
+    '你好，我是点检助手。可以查当前点检员的待办、逾期设备或台账到期情况，也可以让我新增待办。',
 };
+
+function isAgentToolEvent(value: unknown): value is AgentToolEvent {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === 'string' &&
+    typeof record.name === 'string' &&
+    typeof record.arguments === 'string' &&
+    typeof record.result === 'string'
+  );
+}
+
+function MarkdownContent({ content }: { content: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+        ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5">{children}</ul>,
+        ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5">{children}</ol>,
+        li: ({ children }) => <li className="leading-6">{children}</li>,
+        blockquote: ({ children }) => (
+          <blockquote className="my-2 border-l-4 border-slate-300 pl-3 text-slate-500">
+            {children}
+          </blockquote>
+        ),
+        code: ({ children }) => (
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12px]">{children}</code>
+        ),
+        pre: ({ children }) => (
+          <pre className="my-2 overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs leading-5">
+            {children}
+          </pre>
+        ),
+        table: ({ children }) => (
+          <div className="my-2 overflow-x-auto">
+            <table className="w-full border-collapse text-xs">{children}</table>
+          </div>
+        ),
+        th: ({ children }) => (
+          <th className="border border-slate-200 bg-slate-100 px-2 py-1 text-left font-semibold">
+            {children}
+          </th>
+        ),
+        td: ({ children }) => <td className="border border-slate-200 px-2 py-1">{children}</td>,
+        a: ({ children, href }) => (
+          <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 underline">
+            {children}
+          </a>
+        ),
+        h1: ({ children }) => <h1 className="mb-2 mt-3 text-base font-semibold">{children}</h1>,
+        h2: ({ children }) => <h2 className="mb-2 mt-3 text-sm font-semibold">{children}</h2>,
+        h3: ({ children }) => <h3 className="mb-1 mt-2 text-sm font-semibold">{children}</h3>,
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
 
 export default function TodoChatDrawer({
   inspectorId,
@@ -36,11 +108,20 @@ export default function TodoChatDrawer({
     const question = input.trim();
     if (!question || streaming) return;
 
+    const userMessage: ChatMessage = { role: 'user', content: question };
+    const historyForRequest = [...messages, userMessage]
+      .slice(-MAX_HISTORY_MESSAGES)
+      .map((message) => ({
+        role: message.role,
+        content: message.content,
+        ...(message.tools && message.tools.length > 0 ? { tools: message.tools } : {}),
+      }));
+
     setInput('');
     setStreaming(true);
     setMessages((previous) => [
       ...previous,
-      { role: 'user', content: question },
+      userMessage,
       { role: 'assistant', content: '' },
     ]);
 
@@ -51,7 +132,8 @@ export default function TodoChatDrawer({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: question,
+          messages: historyForRequest,
+          assignee: inspectorName || null,
           inspector_id: inspectorId || null,
           inspector_name: inspectorName || null,
         }),
@@ -97,7 +179,26 @@ export default function TodoChatDrawer({
           try {
             const payload = JSON.parse(data) as {
               choices?: Array<{ delta?: { content?: unknown } }>;
+              tool_events?: unknown;
+              error?: unknown;
             };
+            if (typeof payload.error === 'string' && payload.error) {
+              throw new Error(payload.error);
+            }
+
+            if (Array.isArray(payload.tool_events)) {
+              const events = payload.tool_events.filter(isAgentToolEvent);
+              setMessages((previous) => {
+                const next = [...previous];
+                const last = next[next.length - 1];
+                if (last?.role === 'assistant') {
+                  next[next.length - 1] = { ...last, tools: events };
+                }
+                return next;
+              });
+              continue;
+            }
+
             const delta = payload.choices?.[0]?.delta?.content;
             if (typeof delta === 'string' && delta) {
               received = true;
@@ -131,8 +232,11 @@ export default function TodoChatDrawer({
       setMessages((previous) => {
         const next = [...previous];
         const last = next[next.length - 1];
-        if (last?.role === 'assistant' && !last.content) {
-          next[next.length - 1] = { ...last, content: `出错了：${message}` };
+        if (last?.role === 'assistant') {
+          next[next.length - 1] = {
+            ...last,
+            content: last.content ? `${last.content}\n\n出错了：${message}` : `出错了：${message}`,
+          };
         } else {
           next.push({ role: 'assistant', content: `出错了：${message}` });
         }
@@ -194,7 +298,7 @@ export default function TodoChatDrawer({
                   className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-6 ${
+                    className={`max-w-[85%] break-words rounded-2xl px-3 py-2 text-sm leading-6 ${
                       message.role === 'user'
                         ? 'rounded-br-md bg-blue-600 text-white'
                         : 'rounded-bl-md border border-slate-200 bg-white text-slate-700 shadow-sm'
@@ -203,7 +307,7 @@ export default function TodoChatDrawer({
                     {message.role === 'assistant' && !message.content && streaming ? (
                       <span className="animate-pulse text-slate-400">正在查询数据并思考…</span>
                     ) : (
-                      message.content
+                      <MarkdownContent content={message.content} />
                     )}
                   </div>
                 </div>

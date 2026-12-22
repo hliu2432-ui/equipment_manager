@@ -37,12 +37,6 @@ function todayLocal(): string {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function inspectorLabel(inspector: Inspector): string {
-  return inspector.employee_no?.trim()
-    ? `${inspector.name}（${inspector.employee_no.trim()}）`
-    : inspector.name;
-}
-
 function parseInspectorName(value: string): string {
   const text = value.trim();
   if (!text) return '';
@@ -171,7 +165,7 @@ function TaskItem({
             {todo.due_date ? todo.due_date.slice(0, 10) : '未设置'}
           </span>
           <span className="text-slate-400">
-            责任点检：{todo.assignee?.trim() ? todo.assignee : '未分配'}
+            责任点检：{todo.assignee?.trim() ? parseInspectorName(todo.assignee) : '未分配'}
           </span>
         </div>
       </div>
@@ -203,6 +197,14 @@ export default function TodosPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState('');
+  const [showAddInspector, setShowAddInspector] = useState(false);
+  const [newInspector, setNewInspector] = useState({
+    name: '',
+    employee_no: '',
+    department: '',
+  });
+  const [savingInspector, setSavingInspector] = useState(false);
+  const [inspectorError, setInspectorError] = useState<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -300,7 +302,9 @@ export default function TodosPage() {
       return;
     }
 
-    let assigneeName = selectedInspector?.name ?? '';
+    let assigneeName = selectedInspector
+      ? parseInspectorName(selectedInspector.name)
+      : '';
     let inspectorId: string | number | null = selectedInspector?.id ?? null;
 
     if (!assigneeName) {
@@ -311,7 +315,9 @@ export default function TodosPage() {
         return;
       }
       assigneeName = parseInspectorName(currentUser);
-      const matched = inspectors.find((item) => item.name === assigneeName);
+      const matched = inspectors.find(
+        (item) => parseInspectorName(item.name) === assigneeName,
+      );
       inspectorId = matched?.id ?? null;
     }
 
@@ -344,6 +350,47 @@ export default function TodosPage() {
       setError(err instanceof Error ? err.message : '新增待办失败');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleAddInspector = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (savingInspector) return;
+
+    const name = parseInspectorName(newInspector.name);
+    if (!name) {
+      setInspectorError('请填写点检员姓名');
+      return;
+    }
+
+    setSavingInspector(true);
+    setInspectorError(null);
+
+    try {
+      const response = await fetch('/api/inspectors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          employee_no: newInspector.employee_no.trim() || null,
+          department: newInspector.department.trim() || null,
+        }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+
+      const result = (await response.json()) as { id?: string | number };
+      await loadInspectors();
+      if (result.id !== undefined && result.id !== null) {
+        setActiveInspectorId(String(result.id));
+        setLoading(true);
+        setShowDone(false);
+      }
+      setShowAddInspector(false);
+      setNewInspector({ name: '', employee_no: '', department: '' });
+    } catch (err) {
+      setInspectorError(err instanceof Error ? err.message : '新增点检员失败');
+    } finally {
+      setSavingInspector(false);
     }
   };
 
@@ -414,24 +461,41 @@ export default function TodosPage() {
         </div>
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <label htmlFor="assignee-filter" className="mb-1.5 block text-xs font-semibold text-slate-600">
-            点检员
-          </label>
-          <select
-            id="assignee-filter"
-            value={activeInspectorId}
-            onChange={(event) => handleInspectorChange(event.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:max-w-xs"
-          >
-            <option value="">全部点检员</option>
-            {inspectors.map((inspector) => (
-              <option key={String(inspector.id)} value={String(inspector.id)}>
-                {inspectorLabel(inspector)}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1 sm:max-w-xs">
+              <label htmlFor="assignee-filter" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                点检员
+              </label>
+              <select
+                id="assignee-filter"
+                value={activeInspectorId}
+                onChange={(event) => handleInspectorChange(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              >
+                <option value="">全部点检员</option>
+                {inspectors.map((inspector) => (
+                  <option key={String(inspector.id)} value={String(inspector.id)}>
+                    {parseInspectorName(inspector.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNewInspector({ name: '', employee_no: '', department: '' });
+                setInspectorError(null);
+                setShowAddInspector(true);
+              }}
+              className="inline-flex h-[38px] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+            >
+              + 新增点检员
+            </button>
+          </div>
+
           <p className="mt-1.5 text-[11px] text-slate-400">
-            选项来自 inspectors 表。
+            选项来自 inspectors 表，仅显示姓名。
           </p>
         </div>
 
@@ -635,9 +699,119 @@ export default function TodosPage() {
         )}
       </main>
 
+      {showAddInspector ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => {
+              if (!savingInspector) setShowAddInspector(false);
+            }}
+          />
+
+          <form
+            onSubmit={(event) => void handleAddInspector(event)}
+            className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">新增点检员</h2>
+                <p className="mt-0.5 text-xs text-slate-400">写入 inspectors 表。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddInspector(false)}
+                disabled={savingInspector}
+                aria-label="关闭新增点检员"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 disabled:opacity-50"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div>
+                <label htmlFor="new-inspector-name" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  姓名 <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="new-inspector-name"
+                  value={newInspector.name}
+                  onChange={(event) =>
+                    setNewInspector((previous) => ({ ...previous, name: event.target.value }))
+                  }
+                  autoFocus
+                  placeholder="例如：刘虎"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="new-inspector-employee" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  工号
+                </label>
+                <input
+                  id="new-inspector-employee"
+                  value={newInspector.employee_no}
+                  onChange={(event) =>
+                    setNewInspector((previous) => ({
+                      ...previous,
+                      employee_no: event.target.value,
+                    }))
+                  }
+                  placeholder="可选"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="new-inspector-department" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  部门
+                </label>
+                <input
+                  id="new-inspector-department"
+                  value={newInspector.department}
+                  onChange={(event) =>
+                    setNewInspector((previous) => ({
+                      ...previous,
+                      department: event.target.value,
+                    }))
+                  }
+                  placeholder="可选"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+              </div>
+
+              {inspectorError ? (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {inspectorError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <button
+                type="button"
+                onClick={() => setShowAddInspector(false)}
+                disabled={savingInspector}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingInspector || !newInspector.name.trim()}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {savingInspector ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       <TodoChatDrawer
         inspectorId={activeInspectorId}
-        inspectorName={selectedInspector?.name ?? ''}
+        inspectorName={selectedInspector ? parseInspectorName(selectedInspector.name) : ''}
       />
     </div>
   );

@@ -24,3 +24,7 @@ export function getServerCloudBase() {
 export function getKnowledgeDb() {
   return getServerCloudBase().rdb();
 }
+
+export function getServerAi() {
+  return getServerCloudBase().ai();
+}

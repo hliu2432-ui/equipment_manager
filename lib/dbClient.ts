@@ -166,6 +166,18 @@ export async function fetchInspectors(): Promise<Inspector[]> {
   return fetchTableRows<Inspector>('inspectors');
 }
 
+export type InspectorInput = {
+  name: string;
+  employee_no?: string | null;
+  department?: string | null;
+};
+
+export async function createInspector(
+  input: InspectorInput,
+): Promise<string | number | null> {
+  return insertRecordReturningId('inspectors', input);
+}
+
 export type DeviceCategory = 'special' | 'emission' | 'motor';
 
 type TableFilters = Record<string, string | number>;
