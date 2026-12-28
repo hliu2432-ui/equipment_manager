@@ -15,6 +15,13 @@ const SYSTEM_PROMPT = [
   '涉及人员时使用纯姓名；回答使用中文，尽量简洁并给出关键数据。',
 ].join('\n');
 
+const KNOWLEDGE_QUESTION_HINT =
+  /(检修标准|安全规范|事故案例|操作规程|应急预案|知识库|标准|规范|规程|案例|预案|多久|周期|校验|安全阀|压力表|储气罐|检修|安全)/;
+
+function isKnowledgeQuestion(text: string): boolean {
+  return KNOWLEDGE_QUESTION_HINT.test(text);
+}
+
 const SSE_HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-cache, no-transform',
@@ -418,17 +425,19 @@ async function executeTool(
   currentAssignee: string,
   latestUserMessage: string,
 ): Promise<string> {
+  // 知识库查询只走 ECS；失败直接向上抛出，返回明确错误，不降级到 CloudBase。
+  if (name === 'query_knowledge') {
+    const keyword = typeof args.keyword === 'string' ? args.keyword.trim() : '';
+    if (!keyword) return toolError('keyword 不能为空');
+    const hits = await searchKnowledge(keyword);
+    return JSON.stringify({ total: hits.length, items: hits });
+  }
+
   try {
     if (name === 'query_todos') return await queryTodos(args);
     if (name === 'query_ledger') return await queryLedger(args);
     if (name === 'create_todo') return await createTodo(args, currentAssignee, latestUserMessage);
     if (name === 'update_todo') return await updateTodo(args);
-    if (name === 'query_knowledge') {
-      const keyword = typeof args.keyword === 'string' ? args.keyword.trim() : '';
-      if (!keyword) return toolError('keyword 不能为空');
-      const hits = await searchKnowledge(keyword);
-      return JSON.stringify({ total: hits.length, items: hits });
-    }
     return toolError(`未知工具：${name}`);
   } catch (error) {
     return toolError(errorMessageOf(error));
@@ -624,10 +633,44 @@ export async function POST(request: Request) {
     const currentAssignee =
       pureName(body.assignee) || pureName(body.inspector_name);
 
+    const knowledgeQuestion = isKnowledgeQuestion(latestUserMessage);
+    let knowledgeHits: Awaited<ReturnType<typeof searchKnowledge>> = [];
+
+    if (knowledgeQuestion) {
+      try {
+        knowledgeHits = await searchKnowledge(latestUserMessage);
+      } catch (error) {
+        return NextResponse.json(
+          {
+            error: `知识库服务不可用：${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          },
+          { status: 502 },
+        );
+      }
+    }
+
+    const knowledgePrompt =
+      knowledgeHits.length > 0
+        ? [
+            '',
+            '你是宝钢除尘点检助手。请基于以下知识库片段回答问题，并注明引用来源：',
+            ...knowledgeHits.map(
+              (hit) => `[来源: ${hit.source}] ${hit.content}`,
+            ),
+            '回答里保留引用来源 source，如果知识库没有相关内容，明确说“知识库中暂无相关文档”，不要编造。',
+          ].join('\n')
+        : knowledgeQuestion
+          ? '\n如果知识库没有相关内容，明确说“知识库中暂无相关文档”，不要编造。'
+          : '';
+
     const messages: DeepSeekMessage[] = [
       {
         role: 'system',
-        content: `${SYSTEM_PROMPT}\n当前点检员：${currentAssignee || '未选择'}`,
+        content: `${SYSTEM_PROMPT}\n当前点检员：${
+          currentAssignee || '未选择'
+        }${knowledgePrompt}`,
       },
       ...history,
     ];

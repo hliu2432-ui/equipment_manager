@@ -1,187 +1,77 @@
-import { getKnowledgeDb } from './cloudbaseServer';
-
 export type KnowledgeHit = {
   source: string;
   content: string;
 };
 
-type KnowledgeRow = {
-  id?: unknown;
-  source?: unknown;
-  content?: unknown;
-  chunk_index?: unknown;
-};
-
-const STOP_WORDS = new Set([
-  '请问',
-  '请',
-  '帮我',
-  '帮忙',
-  '查询',
-  '查一下',
-  '告诉',
-  '我想',
-  '想',
-  '关于',
-  '相关',
-  '一下',
-  '什么',
-  '怎么',
-  '怎样',
-  '如何',
-  '哪些',
-  '哪个',
-  '哪里',
-  '哪儿',
-  '为什么',
-  '什么时候',
-  '是否',
-  '能否',
-  '可否',
-  '可以',
-  '需要',
-  '应该',
-  '多少',
-  '几',
-  '的',
-  '了',
-  '吗',
-  '呢',
-  '吧',
-  '啊',
-  '在',
-  '是',
-  '有',
-  '和',
-  '与',
-  '及',
-  '或',
-  '我',
-  '你',
-  '他',
-  '它',
-  '这',
-  '那',
-  '一个',
-  '知识库',
-  '文档',
-  '内容',
-]);
-
-type SegmenterCtor = new (
-  locale: string,
-  options: { granularity: 'word' },
-) => { segment(input: string): Iterable<{ segment: string }> };
-
-function segmentText(text: string): string[] {
-  const Segmenter = (Intl as unknown as { Segmenter?: SegmenterCtor }).Segmenter;
-
-  if (Segmenter) {
-    try {
-      return [...new Segmenter('zh-CN', { granularity: 'word' }).segment(text)]
-        .map((item) => item.segment.trim())
-        .filter(Boolean);
-    } catch {
-      // 回退到空格分词
-    }
-  }
-
-  return text.split(/\s+/).filter(Boolean);
-}
-
-export function extractKeywords(question: string): string[] {
-  const cleaned = question
-    .replace(/[，。！？；：、,.!?;:"'“”‘’（）()【】\[\]《》<>]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (!cleaned) return [];
-
-  const keywords = new Set<string>();
-
-  for (const segment of segmentText(cleaned)) {
-    const value = segment.trim();
-    if (value.length < 2) continue;
-    if (STOP_WORDS.has(value.toLowerCase())) continue;
-    keywords.add(value);
-  }
-
-  if (keywords.size === 0) {
-    for (const token of cleaned.split(/\s+/)) {
-      if (token.length >= 2 && !STOP_WORDS.has(token.toLowerCase())) {
-        keywords.add(token);
-      }
-    }
-  }
-
-  return [...keywords].slice(0, 8);
-}
-
-function sdkError(error: unknown): string {
-  if (typeof error === 'string') return error;
+function kbErrorDetail(error: unknown): string {
+  if (error instanceof Error) return error.message;
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return String(error);
-  }
+  return String(error);
 }
 
+/**
+ * 知识检索只调用 ECS /query，不再回退 CloudBase。
+ * ECS 未配置、请求失败或响应异常时抛出明确错误，由调用方返回给前端。
+ */
 export async function searchKnowledge(question: string): Promise<KnowledgeHit[]> {
-  const keywords = extractKeywords(question);
-  if (keywords.length === 0) return [];
+  const kbUrl = process.env.KB_SERVICE_URL?.trim();
+  const kbKey = process.env.KB_API_KEY?.trim();
 
-  const db = getKnowledgeDb();
-  const patterns = keywords
-    .map((keyword) => keyword.replace(/[%_,()]/g, '').trim())
-    .filter(Boolean)
-    .map((keyword) => `content.like.%${keyword}%`);
-
-  if (patterns.length === 0) return [];
-
-  let rows: KnowledgeRow[] = [];
-
-  const filtered = await db
-    .from('knowledge_docs')
-    .select('id, source, content, chunk_index')
-    .or(patterns.join(','))
-    .limit(100);
-
-  if (filtered.error) {
-    // .or() 查询失败时启用全量扫描兜底，但仍按关键词评分。
-    const fallback = await db
-      .from('knowledge_docs')
-      .select('id, source, content, chunk_index')
-      .limit(2000);
-
-    if (fallback.error) {
-      throw new Error(sdkError(fallback.error));
-    }
-    rows = Array.isArray(fallback.data) ? (fallback.data as KnowledgeRow[]) : [];
-  } else {
-    rows = Array.isArray(filtered.data) ? (filtered.data as KnowledgeRow[]) : [];
+  if (!kbUrl || !kbKey) {
+    throw new Error('KB_SERVICE_URL 或 KB_API_KEY 未配置，无法查询 ECS 知识库');
   }
 
-  const loweredKeywords = keywords.map((keyword) => keyword.toLowerCase());
+  let resp: Response;
+  try {
+    resp = await fetch(`${kbUrl.replace(/\/+$/, '')}/query`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': kbKey,
+      },
+      body: JSON.stringify({ question }),
+      cache: 'no-store',
+    });
+  } catch (error) {
+    console.error('[kb-query] ECS error', error);
+    throw new Error(`ECS 知识库不可达：${kbErrorDetail(error)}`);
+  }
 
-  return rows
-    .map((row) => {
-      const content = typeof row.content === 'string' ? row.content : '';
-      const source = typeof row.source === 'string' && row.source.trim() ? row.source.trim() : '未知来源';
-      const lowerContent = content.toLowerCase();
-      const score = loweredKeywords.reduce(
-        (total, keyword) => total + (lowerContent.includes(keyword) ? 1 : 0),
-        0,
-      );
-      return { source, content, score };
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '');
+    console.error('[kb-query] ECS query failed', resp.status, detail);
+    throw new Error(
+      `ECS 知识库查询失败（${resp.status}）${detail ? `：${detail.slice(0, 500)}` : ''}`,
+    );
+  }
+
+  let data: { results?: unknown };
+  try {
+    data = (await resp.json()) as { results?: unknown };
+  } catch (error) {
+    throw new Error(`ECS 知识库返回格式错误：${kbErrorDetail(error)}`);
+  }
+
+  if (!Array.isArray(data.results)) return [];
+
+  return data.results
+    .map((item): KnowledgeHit | null => {
+      if (!item || typeof item !== 'object') return null;
+      const record = item as { content?: unknown; source?: unknown };
+      if (typeof record.content !== 'string' || !record.content.trim()) return null;
+      return {
+        content: record.content.trim(),
+        source:
+          typeof record.source === 'string' && record.source.trim()
+            ? record.source.trim()
+            : '未知来源',
+      };
     })
-    .filter((row) => row.score > 0 && row.content)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-    .map(({ source, content }) => ({ source, content }));
+    .filter((item): item is KnowledgeHit => Boolean(item))
+    .slice(0, 5);
 }
 
 function hardSplit(text: string, maxLength: number): string[] {

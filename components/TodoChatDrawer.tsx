@@ -22,7 +22,7 @@ const MAX_HISTORY_MESSAGES = 20;
 const INITIAL_MESSAGE: ChatMessage = {
   role: 'assistant',
   content:
-    '你好，我是点检助手。可以查当前点检员的待办、逾期设备或台账到期情况，也可以让我新增待办。',
+    '你好，我是点检助手。可以查当前点检员的待办、逾期设备或台账到期情况，也可以让我新增待办，或查询检修标准、安全规范、事故案例等知识库内容。',
 };
 
 function isAgentToolEvent(value: unknown): value is AgentToolEvent {

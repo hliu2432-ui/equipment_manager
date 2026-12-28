@@ -38,10 +38,16 @@ export async function POST(request: Request) {
     }
 
     const context = hits
-      .map((hit, index) => `[片段 ${index + 1}] 来源：${hit.source}\n${hit.content}`)
-      .join('\n\n');
+      .map((hit) => `[来源: ${hit.source}] ${hit.content}`)
+      .join('\n');
 
-    const upstream = await fetch('https://api.deepseek.com/chat/completions', {
+    const systemPrompt = [
+      '你是宝钢除尘点检助手。请基于以下知识库片段回答问题，并注明引用来源：',
+      context,
+      '回答里保留引用来源 source，如果知识库没有相关内容，明确说“知识库中暂无相关文档”，不要编造。',
+    ].join('\n');
+
+    const upstream = await fetch('https://api.deepseek.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -54,16 +60,11 @@ export async function POST(request: Request) {
         messages: [
           {
             role: 'system',
-            content: [
-              '你是“宝钢除尘智能点检”知识库问答助手。',
-              '只能根据用户消息中提供的知识库片段回答问题，不要编造片段之外的内容。',
-              '如果片段不足以回答问题，直接回复：知识库中暂无相关文档。',
-              '回答应简洁、准确，使用中文，并在末尾列出参考来源。',
-            ].join('\n'),
+            content: systemPrompt,
           },
           {
             role: 'user',
-            content: `用户问题：${question}\n\n知识库片段：\n${context}`,
+            content: question,
           },
         ],
       }),

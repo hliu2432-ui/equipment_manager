@@ -1,25 +1,26 @@
-import { NextResponse } from 'next/server';
-import { getKnowledgeDb } from '@/lib/cloudbaseServer';
-import { splitTextIntoChunks } from '@/lib/knowledge';
-
-function errorMessageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string' && message) return message;
-  }
-  return '知识库入库失败';
-}
+import { after, NextResponse } from 'next/server';
+import {
+  KbServiceError,
+  kbErrorMessage,
+  kbPath,
+  kbRequest,
+} from '@/lib/kbService';
+import { backupKnowledgeToCloudBase } from '@/lib/knowledgeBackup';
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       source?: unknown;
       text?: unknown;
+      category?: unknown;
     };
 
     const source = typeof body.source === 'string' ? body.source.trim() : '';
     const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const category =
+      typeof body.category === 'string' && body.category.trim()
+        ? body.category.trim()
+        : '其他资料';
 
     if (!source) {
       return NextResponse.json({ error: 'source 不能为空' }, { status: 400 });
@@ -28,60 +29,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'text 不能为空' }, { status: 400 });
     }
 
-    const chunks = splitTextIntoChunks(text, 1000);
-    if (chunks.length === 0) {
-      return NextResponse.json({ error: '没有可入库的文本片段' }, { status: 400 });
+    const result = await kbRequest(kbPath('ingest'), {
+      method: 'POST',
+      body: { source, text, category },
+    });
+
+    // ECS 是唯一事实源；CloudBase 只做异步备份，失败不影响入库结果。
+    after(async () => {
+      try {
+        await backupKnowledgeToCloudBase(source, text, category);
+      } catch (error) {
+        console.error('[kb-backup] CloudBase 备份失败', error);
+      }
+    });
+
+    if (result.data !== undefined) {
+      return NextResponse.json(result.data, { status: result.status });
     }
 
-    const db = getKnowledgeDb();
-
-    // 同一个 source 再次入库时，chunk_index 从已有最大值之后继续。
-    const existing = await db
-      .from('knowledge_docs')
-      .select('chunk_index')
-      .eq('source', source);
-
-    if (existing.error) {
-      throw new Error(
-        typeof existing.error === 'object' && existing.error && 'message' in existing.error
-          ? String((existing.error as { message?: unknown }).message)
-          : String(existing.error),
-      );
-    }
-
-    const maxIndex = (Array.isArray(existing.data) ? existing.data : []).reduce(
-      (max: number, row: { chunk_index?: unknown }) => {
-        const value = Number(row.chunk_index);
-        return Number.isFinite(value) && value > max ? value : max;
-      },
-      -1,
-    );
-
-    const rows = chunks.map((content, index) => ({
-      source,
-      chunk_index: maxIndex + 1 + index,
-      content,
-    }));
-
-    const { error } = await db.from('knowledge_docs').insert(rows);
-    if (error) {
-      throw new Error(
-        typeof error === 'object' && error && 'message' in error
-          ? String((error as { message?: unknown }).message)
-          : String(error),
-      );
-    }
-
-    return NextResponse.json(
-      {
-        ok: true,
-        source,
-        chunks: rows.length,
-        chunk_index_start: maxIndex + 1,
-      },
-      { status: 201 },
-    );
+    return new NextResponse(result.text || JSON.stringify({ ok: true }), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
   } catch (error) {
-    return NextResponse.json({ error: errorMessageOf(error) }, { status: 500 });
+    const status = error instanceof KbServiceError ? error.status : 502;
+    return NextResponse.json({ error: kbErrorMessage(error) }, { status });
   }
 }
