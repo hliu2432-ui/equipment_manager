@@ -1,11 +1,12 @@
 import { connection, NextResponse } from 'next/server';
-import { fetchTodos } from '@/lib/dbClient';
+import type { TodoRow } from '@/lib/dbClient';
+import { selectRows } from '@/lib/serverDb';
 
 export async function GET() {
   await connection();
 
   try {
-    const todos = await fetchTodos();
+    const todos = await selectRows<TodoRow>('todos');
     const names = new Set<string>();
 
     for (const todo of todos) {

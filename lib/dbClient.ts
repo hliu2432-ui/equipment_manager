@@ -1,155 +1,65 @@
 import type { DeviceRow } from './ledger';
-import { getCloudBaseConfig } from './tcbClient';
-
-type TcbModule = typeof import('@cloudbase/js-sdk');
-type TcbApp = ReturnType<TcbModule['init']>;
-
-let cloudbaseApp: TcbApp | null = null;
 
 export type LedgerWriteValues = Record<string, unknown>;
 export type LedgerWriteRows = LedgerWriteValues | LedgerWriteValues[];
 
-function errorMessageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string' && message) return message;
+async function readApiError(response: Response): Promise<string> {
+  try {
+    const text = await response.text();
+    if (!text) return `请求失败（${response.status}）`;
+    try {
+      const body = JSON.parse(text) as { error?: unknown; message?: unknown; detail?: unknown };
+      if (typeof body.error === 'string' && body.error) return body.error;
+      if (typeof body.message === 'string' && body.message) return body.message;
+      if (typeof body.detail === 'string' && body.detail) return body.detail;
+      return text;
+    } catch {
+      return text;
+    }
+  } catch {
+    return `请求失败（${response.status}）`;
   }
-  return 'CloudBase 操作失败';
 }
 
-function isCloudBaseDocumentMode(): boolean {
-  return getCloudBaseConfig().dbMode === 'document';
-}
-
-async function getCloudBaseApp(): Promise<TcbApp> {
-  if (cloudbaseApp) return cloudbaseApp;
-
-  const { envId, publishableKey, region, dbMode } = getCloudBaseConfig();
-
-  if (!envId || !publishableKey) {
-    throw new Error(
-      'CloudBase 配置缺失：请设置 NEXT_PUBLIC_CLOUDBASE_ENV_ID（或 NEXT_PUBLIC_TCB_ENV_ID）和 NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY（或 NEXT_PUBLIC_TCB_KEY）',
-    );
-  }
-
-  console.log('[CloudBase] 初始化 SDK', {
-    envId,
-    region,
-    dbMode,
-    keyLength: publishableKey.length,
-  });
-
-  const mod = await import('@cloudbase/js-sdk');
-  const cloudbase = (mod as TcbModule & { default?: TcbModule }).default ?? mod;
-
-  cloudbaseApp = cloudbase.init({
-    env: envId,
-    region,
-    accessKey: publishableKey,
-  });
-
-  return cloudbaseApp;
-}
-
-/** API Route 等 Node 环境使用 REST，避免 CloudBase JS SDK 的 Node 适配器报错 */
-function shouldUseCloudBaseRest(): boolean {
-  return getCloudBaseConfig().dbMode === 'postgres' && typeof window === 'undefined';
-}
-
-async function cloudBaseRestRequest<T>(
-  table: string,
-  options: {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-    query?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-  } = {},
-): Promise<T> {
-  const { envId, publishableKey, region } = getCloudBaseConfig();
-  const query = options.query ? `?${options.query}` : '';
-  const url = `https://${envId}.api.tcloudbasegateway.com/v1/rdb/rest/${encodeURIComponent(
-    table,
-  )}${query}`;
-
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${publishableKey}`,
-    'X-TCB-Region': region,
-    Accept: 'application/json',
-  };
-
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (options.headers) Object.assign(headers, options.headers);
-
-  const response = await fetch(url, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
     cache: 'no-store',
+    ...init,
   });
-
-  const text = await response.text();
 
   if (!response.ok) {
-    let message = text;
-    try {
-      const parsed = JSON.parse(text) as { message?: unknown; error?: unknown };
-      if (typeof parsed.message === 'string') message = parsed.message;
-      else if (typeof parsed.error === 'string') message = parsed.error;
-    } catch {
-      // 保留原始文本
-    }
-    throw new Error(message || `CloudBase REST 请求失败（${response.status}）`);
+    throw new Error(await readApiError(response));
   }
 
-  if (response.status === 204 || !text) return null as T;
+  if (response.status === 204) return null as T;
+
+  const text = await response.text();
+  if (!text) return null as T;
   return JSON.parse(text) as T;
 }
 
-export async function signInCloudBaseAnonymously(): Promise<void> {
-  const app = await getCloudBaseApp();
-
-  try {
-    const { data, error } = await app.auth.getSession();
-    if (!error && data.session) return;
-  } catch {
-    // 没有会话时继续走匿名登录
-  }
-
-  await app.auth.signInAnonymously({});
+function jsonRequest(method: 'POST' | 'PATCH', body: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
 }
 
 /**
- * 读取当前 CloudBase 会话中的用户姓名。
- * 未登录、匿名用户或会话中无姓名时返回 null，由前端提示先选择点检员。
+ * 当前页面不再依赖 CloudBase 浏览器会话。
+ * 兼容原有签名，改为从本地存储读取点检员姓名。
  */
 export async function getCurrentUserName(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
 
   try {
-    const app = await getCloudBaseApp();
-    const { data } = await app.auth.getSession();
-    const session = data?.session as unknown as {
-      user?: {
-        name?: unknown;
-        nickname?: unknown;
-        username?: unknown;
-        user_metadata?: { name?: unknown };
-      };
-    } | null;
-    const user = session?.user;
-    const candidates = [user?.name, user?.nickname, user?.username, user?.user_metadata?.name];
-
-    for (const value of candidates) {
-      if (typeof value !== 'string') continue;
-      const name = value.trim();
-      if (name && name.toLowerCase() !== 'anonymous') return name;
+    for (const key of ['currentUserName', 'userName', 'dsh_user_name']) {
+      const value = window.localStorage.getItem(key)?.trim();
+      if (value) return value;
     }
   } catch {
-    // 忽略会话读取失败，返回 null
+    // localStorage 不可用时返回 null
   }
 
   return null;
@@ -163,7 +73,7 @@ export type Inspector = {
 };
 
 export async function fetchInspectors(): Promise<Inspector[]> {
-  return fetchTableRows<Inspector>('inspectors');
+  return requestApi<Inspector[]>('/api/inspectors');
 }
 
 export type InspectorInput = {
@@ -175,181 +85,42 @@ export type InspectorInput = {
 export async function createInspector(
   input: InspectorInput,
 ): Promise<string | number | null> {
-  return insertRecordReturningId('inspectors', input);
+  const result = await requestApi<{ id?: string | number | null }>(
+    '/api/inspectors',
+    jsonRequest('POST', input),
+  );
+  return result.id ?? null;
 }
 
 export type DeviceCategory = 'special' | 'emission' | 'motor';
 
-type TableFilters = Record<string, string | number>;
-
-async function fetchTableRows<T>(table: string, filters?: TableFilters): Promise<T[]> {
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    const collection = app.database().collection(table);
-    const { data } =
-      filters && Object.keys(filters).length > 0
-        ? await collection.where(filters).get()
-        : await collection.get();
-    if (!Array.isArray(data)) return [];
-
-    return data.map((row) => {
-      const record = row as Record<string, unknown>;
-      return { ...record, id: record.id ?? record._id } as unknown as T;
-    });
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    const params = new URLSearchParams({ select: '*' });
-    if (filters) {
-      for (const [key, value] of Object.entries(filters)) {
-        params.set(key, `eq.${value}`);
-      }
-    }
-    const rows = await cloudBaseRestRequest<T[]>(table, { query: params.toString() });
-    return Array.isArray(rows) ? rows : [];
-  }
-
-  const app = await getCloudBaseApp();
-  let query = app.rdb().from(table).select();
-  if (filters) {
-    for (const [key, value] of Object.entries(filters)) {
-      query = query.eq(key, value);
-    }
-  }
-  const { data, error } = await query;
-  if (error) throw new Error(errorMessageOf(error));
-  return Array.isArray(data) ? (data as T[]) : [];
-}
-
-async function insertTableRows(table: string, rows: LedgerWriteRows): Promise<void> {
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    const collection = app.database().collection(table);
-    const list = Array.isArray(rows) ? rows : [rows];
-    for (const row of list) {
-      await collection.add(row);
-    }
-    return;
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    await cloudBaseRestRequest(table, { method: 'POST', body: rows });
-    return;
-  }
-
-  const app = await getCloudBaseApp();
-  const query = Array.isArray(rows)
-    ? app.rdb().from(table).insert(rows)
-    : app.rdb().from(table).insert(rows);
-  const { error } = await query;
-  if (error) throw new Error(errorMessageOf(error));
-}
-
-async function updateTableRow(
-  table: string,
-  id: string | number,
-  values: LedgerWriteValues,
-): Promise<void> {
-  if (id === undefined || id === null || id === '') {
-    throw new Error('缺少记录 id，无法更新。');
-  }
-
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    await app.database().collection(table).doc(String(id)).update(values);
-    return;
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    await cloudBaseRestRequest(table, {
-      method: 'PATCH',
-      query: `id=eq.${encodeURIComponent(String(id))}`,
-      body: values,
-    });
-    return;
-  }
-
-  const app = await getCloudBaseApp();
-  const { error } = await app.rdb().from(table).update(values).eq('id', id);
-  if (error) throw new Error(errorMessageOf(error));
-}
-
-async function updateTableRowBy(
-  table: string,
-  column: string,
-  value: string | number,
-  values: LedgerWriteValues,
-): Promise<void> {
-  if (value === undefined || value === null || value === '') {
-    throw new Error(`缺少记录 ${column}，无法更新。`);
-  }
-
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    await app.database().collection(table).doc(String(value)).update(values);
-    return;
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    await cloudBaseRestRequest(table, {
-      method: 'PATCH',
-      query: `${encodeURIComponent(column)}=eq.${encodeURIComponent(String(value))}`,
-      body: values,
-    });
-    return;
-  }
-
-  const app = await getCloudBaseApp();
-  const { error } = await app.rdb().from(table).update(values).eq(column, value);
-  if (error) throw new Error(errorMessageOf(error));
-}
-
-async function deleteTableRow(table: string, id: string | number): Promise<void> {
-  if (id === undefined || id === null || id === '') {
-    throw new Error('缺少记录 id，无法删除。');
-  }
-
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    await app.database().collection(table).doc(String(id)).remove();
-    return;
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    await cloudBaseRestRequest(table, {
-      method: 'DELETE',
-      query: `id=eq.${encodeURIComponent(String(id))}`,
-    });
-    return;
-  }
-
-  const app = await getCloudBaseApp();
-  const { error } = await app.rdb().from(table).delete().eq('id', id);
-  if (error) throw new Error(errorMessageOf(error));
-}
-
 /* ------------------------------ Ledger ------------------------------ */
 
 export async function fetchLedgerData(category?: DeviceCategory): Promise<DeviceRow[]> {
-  return fetchTableRows<DeviceRow>(
-    'ledger',
-    category ? { device_category: category } : undefined,
-  );
+  const query = category ? `?category=${encodeURIComponent(category)}` : '';
+  return requestApi<DeviceRow[]>(`/api/ledger${query}`);
 }
 
 export async function createLedgerRows(rows: LedgerWriteRows): Promise<void> {
-  await insertTableRows('ledger', rows);
+  const body = Array.isArray(rows) ? rows : [rows];
+  await requestApi<{ ok?: boolean }>('/api/ledger', jsonRequest('POST', body));
 }
 
 export async function updateLedgerRow(
   id: string | number,
   values: LedgerWriteValues,
 ): Promise<void> {
-  await updateTableRow('ledger', id, values);
+  await requestApi<{ ok?: boolean }>(
+    `/api/ledger?id=${encodeURIComponent(String(id))}`,
+    jsonRequest('PATCH', values),
+  );
 }
 
 export async function deleteLedgerRow(id: string | number): Promise<void> {
-  await deleteTableRow('ledger', id);
+  await requestApi<{ ok?: boolean }>(
+    `/api/ledger?id=${encodeURIComponent(String(id))}`,
+    { method: 'DELETE' },
+  );
 }
 
 /* ------------------------------ Maintenance Projects ------------------------------ */
@@ -392,23 +163,29 @@ export type MaintenanceProjectInput = {
 };
 
 export async function fetchProjects(): Promise<MaintenanceProject[]> {
-  return fetchTableRows<MaintenanceProject>('maintenance_projects');
+  return requestApi<MaintenanceProject[]>('/api/projects');
 }
 
 export async function createProject(values: MaintenanceProjectInput): Promise<void> {
-  await insertTableRows('maintenance_projects', values);
+  await requestApi<{ ok?: boolean }>('/api/projects', jsonRequest('POST', values));
 }
 
 export async function createProjects(values: MaintenanceProjectInput[]): Promise<void> {
   if (values.length === 0) return;
-  await insertTableRows('maintenance_projects', values);
+  await requestApi<{ ok?: boolean }>(
+    '/api/projects',
+    jsonRequest('POST', { projects: values }),
+  );
 }
 
 export async function updateProject(
   seq: string | number,
   values: LedgerWriteValues,
 ): Promise<void> {
-  await updateTableRowBy('maintenance_projects', 'seq', seq, values);
+  await requestApi<{ ok?: boolean }>(
+    `/api/projects?seq=${encodeURIComponent(String(seq))}`,
+    jsonRequest('PATCH', values),
+  );
 }
 
 /* ------------------------------ Todos ------------------------------ */
@@ -444,49 +221,21 @@ export type CreateTodoInput = {
 };
 
 export async function fetchTodos(): Promise<TodoRow[]> {
-  return fetchTableRows<TodoRow>('todos');
+  return requestApi<TodoRow[]>('/api/todos');
 }
 
 export async function createTodo(input: CreateTodoInput): Promise<void> {
-  await insertTableRows('todos', input);
-}
-
-async function insertRecordReturningId(
-  table: string,
-  input: object,
-): Promise<string | number | null> {
-  if (isCloudBaseDocumentMode()) {
-    const app = await getCloudBaseApp();
-    const result = await app.database().collection(table).add(input);
-    const record = result as { id?: string | number; _id?: string | number };
-    return record.id ?? record._id ?? null;
-  }
-
-  if (shouldUseCloudBaseRest()) {
-    const rows = await cloudBaseRestRequest<Array<{ id?: string | number }>>(table, {
-      method: 'POST',
-      body: input,
-      headers: { Prefer: 'return=representation' },
-    });
-    return Array.isArray(rows) ? rows[0]?.id ?? null : null;
-  }
-
-  const app = await getCloudBaseApp();
-  const { data, error } = await app
-    .rdb()
-    .from(table)
-    .insert(input as Record<string, unknown>)
-    .select('id')
-    .single();
-  if (error) throw new Error(errorMessageOf(error));
-  const record = data as { id?: string | number } | null;
-  return record?.id ?? null;
+  await requestApi<{ ok?: boolean }>('/api/todos', jsonRequest('POST', input));
 }
 
 export async function createTodoReturningId(
   input: CreateTodoInput,
 ): Promise<string | number | null> {
-  return insertRecordReturningId('todos', input);
+  const result = await requestApi<{ id?: string | number | null }>(
+    '/api/todos',
+    jsonRequest('POST', input),
+  );
+  return result.id ?? null;
 }
 
 export type DailyReportInput = {
@@ -497,22 +246,38 @@ export type DailyReportInput = {
 export async function createDailyReport(
   input: DailyReportInput,
 ): Promise<string | number | null> {
-  return insertRecordReturningId('daily_reports', input);
+  const result = await requestApi<{ id?: string | number | null }>(
+    '/api/daily-reports',
+    jsonRequest('POST', input),
+  );
+  return result.id ?? null;
 }
 
 export async function createTodos(inputs: CreateTodoInput[]): Promise<void> {
   if (inputs.length === 0) return;
-  await insertTableRows('todos', inputs);
+  await requestApi<{ ok?: boolean }>(
+    '/api/todos',
+    jsonRequest('POST', { todos: inputs }),
+  );
 }
 
 export async function updateTodoStatus(id: string | number, status: TodoStatus): Promise<void> {
-  await updateTableRow('todos', id, { status });
+  await requestApi<{ ok?: boolean }>(
+    `/api/todos?id=${encodeURIComponent(String(id))}`,
+    jsonRequest('PATCH', { status }),
+  );
 }
 
 export async function updateTodo(id: string | number, values: LedgerWriteValues): Promise<void> {
-  await updateTableRow('todos', id, values);
+  await requestApi<{ ok?: boolean }>(
+    `/api/todos?id=${encodeURIComponent(String(id))}`,
+    jsonRequest('PATCH', values),
+  );
 }
 
 export async function deleteTodo(id: string | number): Promise<void> {
-  await deleteTableRow('todos', id);
+  await requestApi<{ ok?: boolean }>(
+    `/api/todos?id=${encodeURIComponent(String(id))}`,
+    { method: 'DELETE' },
+  );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchLedgerData, signInCloudBaseAnonymously, type DeviceCategory } from '@/lib/dbClient';
+import { fetchLedgerData, type DeviceCategory } from '@/lib/dbClient';
 import {
   getDepartments,
   getDeviceStatus,
@@ -117,13 +117,8 @@ export default function Home() {
   }, [section]);
 
   useEffect(() => {
-    // 全量 CloudBase：先匿名登录，失败也继续用 Publishable Key 进入看板
+    // 浏览器只通过同源 /api/ledger 读取数据，不再做 CloudBase 匿名登录。
     void (async () => {
-      try {
-        await signInCloudBaseAnonymously();
-      } catch (err) {
-        console.warn('[cloudbase] 匿名登录失败，继续使用 Publishable Key 访问', err);
-      }
       await loadRows();
     })();
   }, [loadRows]);

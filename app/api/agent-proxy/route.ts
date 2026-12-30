@@ -1,13 +1,7 @@
 import { connection, NextResponse } from 'next/server';
-import {
-  createDailyReport,
-  createTodoReturningId,
-  createTodos,
-  fetchLedgerData,
-  type CreateTodoInput,
-  type TodoPriority,
-} from '@/lib/dbClient';
-import { getDeviceStatus } from '@/lib/ledger';
+import type { CreateTodoInput, TodoPriority } from '@/lib/dbClient';
+import { getDeviceStatus, type DeviceRow } from '@/lib/ledger';
+import { insertRowReturningId, insertRows, selectRows, type RowValues } from '@/lib/serverDb';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -113,7 +107,7 @@ export async function GET(request: Request) {
         ''
       ).trim();
 
-      const rows = await fetchLedgerData();
+      const rows = await selectRows<DeviceRow>('ledger');
       const filtered = rows.filter((row) => {
         if (status !== 'all' && getDeviceStatus(row).tone !== status) return false;
         if (assignee && (row.inspector?.trim() ?? '') !== assignee) return false;
@@ -124,7 +118,7 @@ export async function GET(request: Request) {
     }
 
     if (action === 'query_expired') {
-      const rows = await fetchLedgerData();
+      const rows = await selectRows<DeviceRow>('ledger');
       const expired = rows
         .filter((row) => getDeviceStatus(row).tone === 'expired')
         .map((row) => ({
@@ -162,7 +156,7 @@ export async function POST(request: Request) {
       const built = buildTodoInput(body);
       if ('error' in built) return fail(new Error(built.error), 400);
 
-      const id = await createTodoReturningId(built.todo);
+      const id = await insertRowReturningId('todos', built.todo as unknown as RowValues);
       return json({ ok: true, id }, 201);
     }
 
@@ -194,7 +188,7 @@ export async function POST(request: Request) {
         todos.push(built.todo);
       }
 
-      await createTodos(todos);
+      await insertRows('todos', todos as unknown as RowValues[]);
       return json({ ok: true, count: todos.length }, 201);
     }
 
@@ -214,7 +208,10 @@ export async function POST(request: Request) {
         return fail(new Error('date 格式应为 YYYY-MM-DD'), 400);
       }
 
-      const id = await createDailyReport({ report_date: date, content });
+      const id = await insertRowReturningId('daily_reports', {
+        report_date: date,
+        content,
+      });
       return json({ ok: true, id }, 201);
     }
 

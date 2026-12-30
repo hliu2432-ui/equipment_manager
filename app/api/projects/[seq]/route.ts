@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { updateProject, type LedgerWriteValues } from '@/lib/dbClient';
+import { updateRowsByColumn, type RowValues } from '@/lib/serverDb';
 
 type RouteContext = {
   params: Promise<{ seq: string }>;
@@ -32,7 +32,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     }
 
     const body = (await request.json()) as Record<string, unknown>;
-    const values: LedgerWriteValues = {};
+    const values: RowValues = {};
 
     const textFields = [
       'order_no',
@@ -73,7 +73,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: '没有可更新的字段' }, { status: 400 });
     }
 
-    await updateProject(seq, values);
+    await updateRowsByColumn('maintenance_projects', 'seq', seq, values);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return NextResponse.json({ error: errorMessageOf(error) }, { status: 500 });

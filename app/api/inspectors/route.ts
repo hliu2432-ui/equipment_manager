@@ -1,5 +1,6 @@
 import { connection, NextResponse } from 'next/server';
-import { createInspector, fetchInspectors } from '@/lib/dbClient';
+import type { Inspector } from '@/lib/dbClient';
+import { insertRowReturningId, selectRows } from '@/lib/serverDb';
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -23,7 +24,7 @@ export async function GET() {
   await connection();
 
   try {
-    const inspectors = await fetchInspectors();
+    const inspectors = await selectRows<Inspector>('inspectors');
     inspectors.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
     return NextResponse.json(inspectors);
   } catch (error) {
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     const employeeNo = textOrNull(body.employee_no) ?? (prefix || null);
     const department = textOrNull(body.department);
 
-    const inspectors = await fetchInspectors();
+    const inspectors = await selectRows<Inspector>('inspectors');
     const duplicated = inspectors.some(
       (inspector) => pureName(inspector.name).toLowerCase() === name.toLowerCase(),
     );
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '该点检员已存在' }, { status: 409 });
     }
 
-    const id = await createInspector({
+    const id = await insertRowReturningId('inspectors', {
       name,
       employee_no: employeeNo,
       department,
