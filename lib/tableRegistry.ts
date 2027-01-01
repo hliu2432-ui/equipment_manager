@@ -1,0 +1,137 @@
+export type TableStatus = 'placeholder' | 'active';
+
+export type MainOperationTab = '设备台账' | '运行数据' | '检修项目' | '备件库存';
+
+export type TableRegistryEntry = {
+  table: string;
+  name: string;
+  mainTab: MainOperationTab;
+  subTab: string;
+  status: TableStatus;
+  description: string;
+};
+
+export const TABLE_REGISTRY = [
+  {
+    table: 'ledger_dust_collector',
+    name: '除尘本体',
+    mainTab: '设备台账',
+    subTab: '除尘本体',
+    status: 'placeholder',
+    description:
+      '用于登记除尘器本体设备台账，包括设备编号、名称、规格型号、安装位置、责任点检及检验/点检周期等信息。',
+  },
+  {
+    table: 'ledger_dust_pipe',
+    name: '除尘管道',
+    mainTab: '设备台账',
+    subTab: '除尘管道',
+    status: 'placeholder',
+    description:
+      '用于登记除尘管道及附件台账，包括管线编号、起止位置、管径、长度、材质、安装位置及检查周期等信息。',
+  },
+  {
+    table: 'ledger',
+    name: '特种设备',
+    mainTab: '运行数据',
+    subTab: '特种设备',
+    status: 'active',
+    description: '现有的特种设备台账数据，继续通过 /api/ledger?category=special 读取。',
+  },
+  {
+    table: 'run_fan_motor',
+    name: '风机电机',
+    mainTab: '运行数据',
+    subTab: '风机电机',
+    status: 'placeholder',
+    description:
+      '用于登记风机、电机运行数据，包括电流、电压、振动、温度、转速、运行时长及启停状态等，后续接入人工录入或数据采集。',
+  },
+  {
+    table: 'run_emission',
+    name: '排放检测',
+    mainTab: '运行数据',
+    subTab: '排放检测',
+    status: 'placeholder',
+    description:
+      '用于登记排放口检测数据，包括颗粒物、二氧化硫、氮氧化物、林格曼黑度、检测时间及检测结论等。',
+  },
+  {
+    table: 'run_basic_mgmt',
+    name: '基础管理',
+    mainTab: '运行数据',
+    subTab: '基础管理',
+    status: 'placeholder',
+    description:
+      '用于登记运行基础管理信息，包括制度规程、培训记录、检查记录、台账维护及基础管理事项。',
+  },
+  {
+    table: 'run_power_stats',
+    name: '电量统计',
+    mainTab: '运行数据',
+    subTab: '电量统计',
+    status: 'placeholder',
+    description:
+      '用于登记各设备或区域的用电量、运行时长和单耗统计，后续支持按日、月、季度汇总。',
+  },
+  {
+    table: 'run_pressure_diff',
+    name: '压差倾向',
+    mainTab: '运行数据',
+    subTab: '压差倾向',
+    status: 'placeholder',
+    description:
+      '用于登记除尘器进出口压差、滤袋阻力及压差变化趋势，支撑滤袋堵塞、清灰异常等倾向分析。',
+  },
+  {
+    table: 'maintenance_projects',
+    name: '检修项目',
+    mainTab: '检修项目',
+    subTab: '检修项目',
+    status: 'active',
+    description: '现有检修项目主表，保持当前页面、接口、字段和导入逻辑不变。',
+  },
+  {
+    table: 'spare_parts',
+    name: '库存总览',
+    mainTab: '备件库存',
+    subTab: '库存总览',
+    status: 'placeholder',
+    description:
+      '展示备件期初库存、本期入库、本期出库、当前结存和安全预警，并显示备件安装位置。',
+  },
+  {
+    table: 'spare_part_history',
+    name: '备件履历',
+    mainTab: '备件库存',
+    subTab: '备件履历',
+    status: 'placeholder',
+    description:
+      '记录备件入库、出库、领用、更换和库存调整履历，支持按安装位置查询并导出履历。',
+  },
+  {
+    table: 'purchase_plan',
+    name: '采购计划',
+    mainTab: '备件库存',
+    subTab: '采购计划',
+    status: 'placeholder',
+    description:
+      '根据季度结存和安全库存生成备件采购计划，后续接入采购数量、预算、审批和到货跟踪。',
+  },
+] as const satisfies readonly TableRegistryEntry[];
+
+export type RegisteredTableName = (typeof TABLE_REGISTRY)[number]['table'];
+
+export const TABLE_WHITELIST: readonly RegisteredTableName[] = TABLE_REGISTRY.map(
+  (entry) => entry.table,
+);
+
+export const TABLE_WHITELIST_SET = new Set<string>(TABLE_WHITELIST);
+
+export function isAllowedTable(table: string): table is RegisteredTableName {
+  return TABLE_WHITELIST_SET.has(table);
+}
+
+export function getTableRegistryEntry(table: string): TableRegistryEntry | undefined {
+  return TABLE_REGISTRY.find((entry) => entry.table === table);
+}

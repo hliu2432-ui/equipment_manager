@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import DatabasePage from '@/app/database/page';
 import ProjectsPage from '@/app/projects/page';
+import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
+import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
 type MainTab = 'ledger' | 'operations' | 'projects' | 'spares';
-type OperationsTab = 'special' | 'fan' | 'emission' | 'basic';
 
 const MAIN_TABS: Array<{ key: MainTab; label: string }> = [
   { key: 'ledger', label: '设备台账' },
@@ -14,39 +15,79 @@ const MAIN_TABS: Array<{ key: MainTab; label: string }> = [
   { key: 'spares', label: '备件库存' },
 ];
 
-const OPERATIONS_TABS: Array<{ key: OperationsTab; label: string }> = [
-  { key: 'special', label: '特种设备' },
-  { key: 'fan', label: '风机电机' },
-  { key: 'emission', label: '排放检测' },
-  { key: 'basic', label: '基础管理' },
-];
+const LEDGER_TABS = [
+  { key: 'dust_collector', label: '除尘本体', table: 'ledger_dust_collector' },
+  { key: 'dust_pipe', label: '除尘管道', table: 'ledger_dust_pipe' },
+] as const;
 
-function EmptyState({ text }: { text: string }) {
+const OPERATIONS_TABS = [
+  { key: 'special', label: '特种设备', table: 'ledger' },
+  { key: 'fan', label: '风机电机', table: 'run_fan_motor' },
+  { key: 'emission', label: '排放检测', table: 'run_emission' },
+  { key: 'basic', label: '基础管理', table: 'run_basic_mgmt' },
+  { key: 'power', label: '电量统计', table: 'run_power_stats' },
+  { key: 'pressure', label: '压差倾向', table: 'run_pressure_diff' },
+] as const;
+
+const SPARES_TABS = [
+  { key: 'overview', label: '库存总览', table: 'spare_parts' },
+  { key: 'history', label: '备件履历', table: 'spare_part_history' },
+  { key: 'purchase', label: '采购计划', table: 'purchase_plan' },
+] as const;
+
+type LedgerTabKey = (typeof LEDGER_TABS)[number]['key'];
+type OperationsTabKey = (typeof OPERATIONS_TABS)[number]['key'];
+type SparesTabKey = (typeof SPARES_TABS)[number]['key'];
+
+function SubTabBar<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: ReadonlyArray<{ key: T; label: string }>;
+  value: T;
+  onChange: (key: T) => void;
+}) {
   return (
-    <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-7 w-7"
-          aria-hidden="true"
-        >
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M4 9h16M9 4v16" />
-        </svg>
-      </span>
-      <p className="mt-4 text-sm text-slate-400">{text}</p>
+    <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1">
+      {tabs.map((item) => {
+        const active = value === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onChange(item.key)}
+            aria-pressed={active}
+            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition ${
+              active
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
     </div>
+  );
+}
+
+function PlaceholderForTable({ table, fallbackTitle }: { table: string; fallbackTitle: string }) {
+  const entry = getTableRegistryEntry(table);
+  return (
+    <SubsectionPlaceholder
+      title={entry?.name ?? fallbackTitle}
+      description={entry?.description ?? '待接入专用表和业务数据。'}
+      tableName={table}
+    />
   );
 }
 
 export default function OperationsPage() {
   const [tab, setTab] = useState<MainTab>('operations');
-  const [operationsTab, setOperationsTab] = useState<OperationsTab>('special');
+  const [ledgerTab, setLedgerTab] = useState<LedgerTabKey>('dust_collector');
+  const [operationsTab, setOperationsTab] = useState<OperationsTabKey>('special');
+  const [sparesTab, setSparesTab] = useState<SparesTabKey>('overview');
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -84,32 +125,19 @@ export default function OperationsPage() {
 
       {tab === 'ledger' ? (
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-          <EmptyState text="暂无设备台账数据" />
+          <SubTabBar tabs={LEDGER_TABS} value={ledgerTab} onChange={setLedgerTab} />
+          <div className="mt-4">
+            <PlaceholderForTable
+              table={LEDGER_TABS.find((item) => item.key === ledgerTab)?.table ?? 'ledger_dust_collector'}
+              fallbackTitle={LEDGER_TABS.find((item) => item.key === ledgerTab)?.label ?? '除尘本体'}
+            />
+          </div>
         </div>
       ) : null}
 
       {tab === 'operations' ? (
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-          <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1">
-            {OPERATIONS_TABS.map((item) => {
-              const active = operationsTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setOperationsTab(item.key)}
-                  aria-pressed={active}
-                  className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                    active
-                      ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
+          <SubTabBar tabs={OPERATIONS_TABS} value={operationsTab} onChange={setOperationsTab} />
 
           <div className="mt-4">
             {operationsTab === 'special' ? (
@@ -122,7 +150,15 @@ export default function OperationsPage() {
                 `}</style>
               </div>
             ) : (
-              <EmptyState text="暂无数据，待接入" />
+              <PlaceholderForTable
+                table={
+                  OPERATIONS_TABS.find((item) => item.key === operationsTab)?.table ??
+                  'run_fan_motor'
+                }
+                fallbackTitle={
+                  OPERATIONS_TABS.find((item) => item.key === operationsTab)?.label ?? '风机电机'
+                }
+              />
             )}
           </div>
         </div>
@@ -132,7 +168,13 @@ export default function OperationsPage() {
 
       {tab === 'spares' ? (
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-          <EmptyState text="暂无备件库存数据" />
+          <SubTabBar tabs={SPARES_TABS} value={sparesTab} onChange={setSparesTab} />
+          <div className="mt-4">
+            <PlaceholderForTable
+              table={SPARES_TABS.find((item) => item.key === sparesTab)?.table ?? 'spare_parts'}
+              fallbackTitle={SPARES_TABS.find((item) => item.key === sparesTab)?.label ?? '库存总览'}
+            />
+          </div>
         </div>
       ) : null}
     </div>
