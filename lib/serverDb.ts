@@ -112,6 +112,24 @@ export async function updateRowsByColumn(
   }
 }
 
+export async function deleteRowsByColumn(
+  table: string,
+  column: string,
+  value: string | number,
+): Promise<void> {
+  if (value === undefined || value === null || value === '') {
+    throw new Error(`缺少记录 ${column}，无法删除`);
+  }
+
+  try {
+    const db = getServerRdb();
+    const { error } = await db.from(table).delete().eq(column, value);
+    if (error) throw new Error(sdkError(error));
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(sdkError(error));
+  }
+}
+
 export async function deleteRowById(
   table: string,
   id: string | number,

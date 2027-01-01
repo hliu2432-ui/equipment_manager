@@ -39,13 +39,31 @@ export const TABLE_REGISTRY = [
     description: '现有的特种设备台账数据，继续通过 /api/ledger?category=special 读取。',
   },
   {
-    table: 'run_fan_motor',
-    name: '风机电机',
+    table: 'run_fan_motor_device',
+    name: '风机电机设备',
     mainTab: '运行数据',
     subTab: '风机电机',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记风机、电机运行数据，包括电流、电压、振动、温度、转速、运行时长及启停状态等，后续接入人工录入或数据采集。',
+      '风机电机独立设备台账，记录设备编号、主系统编码、设备名称、设备类别、安装位置、使用部门、责任点检和设备状态。',
+  },
+  {
+    table: 'run_fan_motor_monthly',
+    name: '风机电机月度记录',
+    mainTab: '运行数据',
+    subTab: '风机电机',
+    status: 'active',
+    description:
+      '风机电机月度运行记录，按设备与 record_month 幂等保存记录日期、除尘总压差和月度备注。',
+  },
+  {
+    table: 'run_fan_motor_measurement',
+    name: '风机电机测点明细',
+    mainTab: '运行数据',
+    subTab: '风机电机',
+    status: 'active',
+    description:
+      '风机电机测点明细，按月度记录保存风机/电机振动与温度、三相温度等 measure_group、position、axis、value 和 unit。',
   },
   {
     table: 'run_emission',

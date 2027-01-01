@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import DatabasePage from '@/app/database/page';
 import ProjectsPage from '@/app/projects/page';
+import FanMotorPanel from '@/components/FanMotorPanel';
 import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
 import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
@@ -22,7 +23,7 @@ const LEDGER_TABS = [
 
 const OPERATIONS_TABS = [
   { key: 'special', label: '特种设备', table: 'ledger' },
-  { key: 'fan', label: '风机电机', table: 'run_fan_motor' },
+  { key: 'fan', label: '风机电机', table: 'run_fan_motor_device' },
   { key: 'emission', label: '排放检测', table: 'run_emission' },
   { key: 'basic', label: '基础管理', table: 'run_basic_mgmt' },
   { key: 'power', label: '电量统计', table: 'run_power_stats' },
@@ -149,11 +150,13 @@ export default function OperationsPage() {
                   .operations-ledger-embed > div > main > div > div:first-child { display: none; }
                 `}</style>
               </div>
+            ) : operationsTab === 'fan' ? (
+              <FanMotorPanel />
             ) : (
               <PlaceholderForTable
                 table={
                   OPERATIONS_TABS.find((item) => item.key === operationsTab)?.table ??
-                  'run_fan_motor'
+                  'run_fan_motor_device'
                 }
                 fallbackTitle={
                   OPERATIONS_TABS.find((item) => item.key === operationsTab)?.label ?? '风机电机'
