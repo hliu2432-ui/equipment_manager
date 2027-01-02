@@ -1,5 +1,6 @@
 import {
   FAN_MOTOR_RULES,
+  FAN_MOTOR_RULE_CODES,
   getFanMotorRuleReadiness,
   type FanMotorRule,
   type FanMotorRuleReadiness,
@@ -38,7 +39,9 @@ export async function ensureFanMotorRulesSeeded(): Promise<void> {
 
 export async function getFanMotorRuleRows(): Promise<RuleDefinitionRow[]> {
   await ensureFanMotorRulesSeeded();
-  const rows = await selectRows<RuleDefinitionRow>('rule_definitions');
+  const rows = (await selectRows<RuleDefinitionRow>('rule_definitions')).filter(
+    (rule) => FAN_MOTOR_RULE_CODES.has(rule.rule_code),
+  );
   const order = new Map<string, number>(
     FAN_MOTOR_RULES.map((rule, index) => [rule.rule_code, index]),
   );

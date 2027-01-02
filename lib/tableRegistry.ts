@@ -66,13 +66,31 @@ export const TABLE_REGISTRY = [
       '风机电机测点明细，按月度记录保存风机/电机振动与温度、三相温度等 measure_group、position、axis、value 和 unit。',
   },
   {
-    table: 'run_emission',
-    name: '排放检测',
+    table: 'run_emission_device',
+    name: '排放检测设备',
     mainTab: '运行数据',
     subTab: '排放检测',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记排放口检测数据，包括颗粒物、二氧化硫、氮氧化物、林格曼黑度、检测时间及检测结论等。',
+      '滤袋滤筒自查设备台账，登记设备名称、责任点检、类别、作业区、自查周期等基础信息。',
+  },
+  {
+    table: 'run_emission_monthly',
+    name: '排放检测月度记录',
+    mainTab: '运行数据',
+    subTab: '排放检测',
+    status: 'active',
+    description:
+      '滤袋滤筒月度自查记录，保存检查时间、方式、结果、异常复测时间与结果。',
+  },
+  {
+    table: 'run_emission_retest',
+    name: '排放检测异常复测',
+    mainTab: '运行数据',
+    subTab: '排放检测',
+    status: 'active',
+    description:
+      '滤袋滤筒异常复测记录，保存复测时间、复测结果、附件地址和备注。',
   },
   {
     table: 'run_basic_mgmt',

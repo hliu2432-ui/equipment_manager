@@ -5,7 +5,13 @@ export type FanMotorRulePriority = 'low' | 'normal' | 'high' | 'urgent';
 export type FanMotorRule = {
   rule_code: string;
   rule_name: string;
-  object_type: 'run_fan_motor_device' | 'run_fan_motor_monthly' | 'run_fan_motor_measurement';
+  object_type:
+    | 'run_fan_motor_device'
+    | 'run_fan_motor_monthly'
+    | 'run_fan_motor_measurement'
+    | 'run_emission_device'
+    | 'run_emission_monthly'
+    | 'run_emission_retest';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -324,11 +330,149 @@ export const FAN_MOTOR_RULES = [
 
 export type FanMotorRuleCode = (typeof FAN_MOTOR_RULES)[number]['rule_code'];
 
+export const EMISSION_RULES = [
+  {
+    rule_code: 'EMISSION_SELF_CHECK_ABNORMAL',
+    rule_name: '滤袋滤筒自查异常',
+    object_type: 'run_emission_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'result_abnormal',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:{record_month}:self_check_abnormal',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'EMISSION_SELF_CHECK_LIGHT',
+    rule_name: '滤袋滤筒自查轻微',
+    object_type: 'run_emission_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'result_light',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:{record_month}:self_check_light',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'EMISSION_RETEST_ABNORMAL',
+    rule_name: '异常复测仍异常',
+    object_type: 'run_emission_retest',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'result_abnormal',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:{record_month}:retest_abnormal',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'EMISSION_RETEST_MISSING',
+    rule_name: '异常未复测',
+    object_type: 'run_emission_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_retest',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:{record_month}:retest_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'EMISSION_SELF_CHECK_DUE',
+    rule_name: '滤袋滤筒自查到期',
+    object_type: 'run_emission_device',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'due',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:check_due:{record_month}',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'EMISSION_DATA_MISSING',
+    rule_name: '排放检测数据缺失',
+    object_type: 'run_emission_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'emission_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'emission:{device_no}:{record_month}:data_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type EmissionRuleCode = (typeof EMISSION_RULES)[number]['rule_code'];
+
+export const FAN_MOTOR_RULE_CODES = new Set<string>(
+  FAN_MOTOR_RULES.map((rule) => rule.rule_code),
+);
+export const EMISSION_RULE_CODES = new Set<string>(
+  EMISSION_RULES.map((rule) => rule.rule_code),
+);
+
 /** 兼容旧命名：统一规则登记入口。 */
-export const RULE_REGISTRY = FAN_MOTOR_RULES;
+export const RULE_REGISTRY = [...FAN_MOTOR_RULES, ...EMISSION_RULES] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
-  return FAN_MOTOR_RULES.find((rule) => rule.rule_code === ruleCode);
+  return RULE_REGISTRY.find((rule) => rule.rule_code === ruleCode);
 }
 
 export type FanMotorRuleReadiness = {
@@ -340,8 +484,8 @@ export type FanMotorRuleReadiness = {
   reason: string;
 };
 
-export function getFanMotorRuleReadiness(
-  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = FAN_MOTOR_RULES,
+function getRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[],
 ): FanMotorRuleReadiness {
   const totalRules = rules.length;
   const enabledRules = rules.filter((rule) => rule.enabled).length;
@@ -372,4 +516,16 @@ export function getFanMotorRuleReadiness(
     checkSkipped,
     reason,
   };
+}
+
+export function getFanMotorRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = FAN_MOTOR_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getEmissionRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = EMISSION_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
 }
