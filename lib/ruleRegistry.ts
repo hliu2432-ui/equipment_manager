@@ -11,7 +11,10 @@ export type FanMotorRule = {
     | 'run_fan_motor_measurement'
     | 'run_emission_device'
     | 'run_emission_monthly'
-    | 'run_emission_retest';
+    | 'run_emission_retest'
+    | 'run_basic_area'
+    | 'run_basic_check'
+    | 'run_basic_attachment';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -461,15 +464,153 @@ export const EMISSION_RULES = [
 
 export type EmissionRuleCode = (typeof EMISSION_RULES)[number]['rule_code'];
 
+export const BASIC_RULES = [
+  {
+    rule_code: 'BASIC_ISSUE_OPEN',
+    rule_name: '基础管理问题未完成',
+    object_type: 'run_basic_check',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'status_open',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{issue_content}:issue_open',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'BASIC_ISSUE_OVERDUE',
+    rule_name: '基础管理问题整改超期',
+    object_type: 'run_basic_check',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'overdue',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'days',
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{issue_content}:overdue',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'BASIC_ISSUE_URGENT',
+    rule_name: '基础管理紧急问题',
+    object_type: 'run_basic_check',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'urgent',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'urgent',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{issue_content}:urgent',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'BASIC_CHECK_MISSING',
+    rule_name: '基础管理区域检查缺失',
+    object_type: 'run_basic_area',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_check',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{record_month}:check_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'BASIC_ATTACHMENT_MISSING',
+    rule_name: '基础管理问题附件缺失',
+    object_type: 'run_basic_check',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_attachment',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{issue_content}:attachment_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'BASIC_RESPONSIBLE_MISSING',
+    rule_name: '基础管理问题责任人缺失',
+    object_type: 'run_basic_check',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_responsible',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'basic_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'basic:{area_id}:{issue_content}:responsible_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type BasicRuleCode = (typeof BASIC_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
 export const EMISSION_RULE_CODES = new Set<string>(
   EMISSION_RULES.map((rule) => rule.rule_code),
 );
+export const BASIC_RULE_CODES = new Set<string>(
+  BASIC_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
-export const RULE_REGISTRY = [...FAN_MOTOR_RULES, ...EMISSION_RULES] as const;
+export const RULE_REGISTRY = [
+  ...FAN_MOTOR_RULES,
+  ...EMISSION_RULES,
+  ...BASIC_RULES,
+] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
   return RULE_REGISTRY.find((rule) => rule.rule_code === ruleCode);
@@ -526,6 +667,12 @@ export function getFanMotorRuleReadiness(
 
 export function getEmissionRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = EMISSION_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getBasicRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = BASIC_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }

@@ -93,13 +93,31 @@ export const TABLE_REGISTRY = [
       '滤袋滤筒异常复测记录，保存复测时间、复测结果、附件地址和备注。',
   },
   {
-    table: 'run_basic_mgmt',
-    name: '基础管理',
+    table: 'run_basic_area',
+    name: '基础管理区域',
     mainTab: '运行数据',
     subTab: '基础管理',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记运行基础管理信息，包括制度规程、培训记录、检查记录、台账维护及基础管理事项。',
+      '原烧除尘基础管理检查区域台账，登记区域名称、车间、责任点检和区域状态。',
+  },
+  {
+    table: 'run_basic_check',
+    name: '基础管理检查问题',
+    mainTab: '运行数据',
+    subTab: '基础管理',
+    status: 'active',
+    description:
+      '基础管理检查问题记录，保存问题内容、检查日期、责任人、完成情况、处理意见和备注。',
+  },
+  {
+    table: 'run_basic_attachment',
+    name: '基础管理问题附件',
+    mainTab: '运行数据',
+    subTab: '基础管理',
+    status: 'active',
+    description:
+      '基础管理问题照片和整改照片登记，仅保存是否填写或 URL 文本，不解析图片二进制。',
   },
   {
     table: 'run_power_stats',
