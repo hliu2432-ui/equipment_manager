@@ -11,6 +11,7 @@ import PressurePanel from '@/components/PressurePanel';
 import SparePartsPanel from '@/components/SparePartsPanel';
 import SparePartHistoryPanel from '@/components/SparePartHistoryPanel';
 import PurchasePlanPanel from '@/components/PurchasePlanPanel';
+import DustCollectorPanel from '@/components/DustCollectorPanel';
 import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
 import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
@@ -135,10 +136,19 @@ export default function OperationsPage() {
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
           <SubTabBar tabs={LEDGER_TABS} value={ledgerTab} onChange={setLedgerTab} />
           <div className="mt-4">
-            <PlaceholderForTable
-              table={LEDGER_TABS.find((item) => item.key === ledgerTab)?.table ?? 'ledger_dust_collector'}
-              fallbackTitle={LEDGER_TABS.find((item) => item.key === ledgerTab)?.label ?? '除尘本体'}
-            />
+            {ledgerTab === 'dust_collector' ? (
+              <DustCollectorPanel />
+            ) : (
+              <PlaceholderForTable
+                table={
+                  LEDGER_TABS.find((item) => item.key === ledgerTab)?.table ??
+                  'ledger_dust_collector'
+                }
+                fallbackTitle={
+                  LEDGER_TABS.find((item) => item.key === ledgerTab)?.label ?? '除尘本体'
+                }
+              />
+            )}
           </div>
         </div>
       ) : null}

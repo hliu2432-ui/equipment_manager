@@ -17,9 +17,9 @@ export const TABLE_REGISTRY = [
     name: '除尘本体',
     mainTab: '设备台账',
     subTab: '除尘本体',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记除尘器本体设备台账，包括设备编号、名称、规格型号、安装位置、责任点检及检验/点检周期等信息。',
+      '除尘器本体设备台账，兼容炼铁除尘器汇总表与原烧除尘设备明细，登记本体、过滤、脉冲、风机、电机、电气和输灰排放参数。',
   },
   {
     table: 'ledger_dust_pipe',

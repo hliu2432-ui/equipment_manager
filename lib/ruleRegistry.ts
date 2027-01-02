@@ -22,7 +22,8 @@ export type FanMotorRule = {
     | 'run_pressure_monthly'
     | 'spare_parts'
     | 'spare_part_history'
-    | 'purchase_plan';
+    | 'purchase_plan'
+    | 'ledger_dust_collector';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -1143,6 +1144,137 @@ export const SPARE_RULES = [
 
 export type SpareRuleCode = (typeof SPARE_RULES)[number]['rule_code'];
 
+export const COLLECTOR_RULES = [
+  {
+    rule_code: 'COLLECTOR_SPEC_MISSING',
+    rule_name: '除尘本体关键参数缺失',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:spec_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'COLLECTOR_DEVICE_NO_MISSING',
+    rule_name: '除尘本体未关联设备编号/主系统编码',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_device_no',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:device_no_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'COLLECTOR_OLD_AGE',
+    rule_name: '除尘本体投运超年限',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'old_age',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'years',
+    duration_n: 10,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:old_age',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'COLLECTOR_MOTOR_DATA_MISSING',
+    rule_name: '除尘本体电机数据缺失',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_motor_data',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:motor_data_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'COLLECTOR_PULSE_DATA_MISSING',
+    rule_name: '除尘本体脉冲阀数据缺失',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_pulse_data',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:pulse_data_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'COLLECTOR_CLEANING_MISSING',
+    rule_name: '除尘本体清灰方式缺失',
+    object_type: 'ledger_dust_collector',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_cleaning',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_collector_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'collector:{device_id}:cleaning_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type CollectorRuleCode = (typeof COLLECTOR_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
@@ -1161,6 +1293,9 @@ export const PRESSURE_RULE_CODES = new Set<string>(
 export const SPARE_RULE_CODES = new Set<string>(
   SPARE_RULES.map((rule) => rule.rule_code),
 );
+export const COLLECTOR_RULE_CODES = new Set<string>(
+  COLLECTOR_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
 export const RULE_REGISTRY = [
@@ -1170,6 +1305,7 @@ export const RULE_REGISTRY = [
   ...POWER_RULES,
   ...PRESSURE_RULES,
   ...SPARE_RULES,
+  ...COLLECTOR_RULES,
 ] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
@@ -1251,6 +1387,12 @@ export function getPressureRuleReadiness(
 
 export function getSpareRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = SPARE_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getCollectorRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = COLLECTOR_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }
