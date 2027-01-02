@@ -23,7 +23,8 @@ export type FanMotorRule = {
     | 'spare_parts'
     | 'spare_part_history'
     | 'purchase_plan'
-    | 'ledger_dust_collector';
+    | 'ledger_dust_collector'
+    | 'ledger_dust_pipe';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -1275,6 +1276,137 @@ export const COLLECTOR_RULES = [
 
 export type CollectorRuleCode = (typeof COLLECTOR_RULES)[number]['rule_code'];
 
+export const PIPE_RULES = [
+  {
+    rule_code: 'PIPE_DIAMETER_MISSING',
+    rule_name: '除尘管道直径缺失',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_diameter',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:diameter_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PIPE_VALVE_MISSING',
+    rule_name: '除尘管道调节阀门缺失或状态未知',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'valve_missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:valve_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PIPE_FLOW_HOLE_MISSING',
+    rule_name: '除尘管道无风量检测孔',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'hole_missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:hole_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PIPE_DIAMETER_ABNORMAL',
+    rule_name: '除尘管道管径偏小或偏大',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'out_of_range',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:diameter_abnormal',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PIPE_SYSTEM_UNLINKED',
+    rule_name: '除尘管道未关联除尘本体或主系统编码',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'unlinked',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:unlinked',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PIPE_DATA_MISSING',
+    rule_name: '除尘管道吸点基础信息缺失',
+    object_type: 'ledger_dust_pipe',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'dust_pipe_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pipe:{pipe_id}:data_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type PipeRuleCode = (typeof PIPE_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
@@ -1296,6 +1428,9 @@ export const SPARE_RULE_CODES = new Set<string>(
 export const COLLECTOR_RULE_CODES = new Set<string>(
   COLLECTOR_RULES.map((rule) => rule.rule_code),
 );
+export const PIPE_RULE_CODES = new Set<string>(
+  PIPE_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
 export const RULE_REGISTRY = [
@@ -1306,6 +1441,7 @@ export const RULE_REGISTRY = [
   ...PRESSURE_RULES,
   ...SPARE_RULES,
   ...COLLECTOR_RULES,
+  ...PIPE_RULES,
 ] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
@@ -1393,6 +1529,12 @@ export function getSpareRuleReadiness(
 
 export function getCollectorRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = COLLECTOR_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getPipeRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = PIPE_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }

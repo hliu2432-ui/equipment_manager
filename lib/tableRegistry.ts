@@ -26,9 +26,9 @@ export const TABLE_REGISTRY = [
     name: '除尘管道',
     mainTab: '设备台账',
     subTab: '除尘管道',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记除尘管道及附件台账，包括管线编号、起止位置、管径、长度、材质、安装位置及检查周期等信息。',
+      '除尘管道吸点台账，登记所属除尘系统、吸点位置、管道直径、调节阀门和风量检测孔。',
   },
   {
     table: 'ledger',

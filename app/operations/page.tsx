@@ -12,6 +12,7 @@ import SparePartsPanel from '@/components/SparePartsPanel';
 import SparePartHistoryPanel from '@/components/SparePartHistoryPanel';
 import PurchasePlanPanel from '@/components/PurchasePlanPanel';
 import DustCollectorPanel from '@/components/DustCollectorPanel';
+import DustPipePanel from '@/components/DustPipePanel';
 import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
 import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
@@ -138,6 +139,8 @@ export default function OperationsPage() {
           <div className="mt-4">
             {ledgerTab === 'dust_collector' ? (
               <DustCollectorPanel />
+            ) : ledgerTab === 'dust_pipe' ? (
+              <DustPipePanel />
             ) : (
               <PlaceholderForTable
                 table={
