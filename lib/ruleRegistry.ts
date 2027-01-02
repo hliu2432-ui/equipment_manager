@@ -19,7 +19,10 @@ export type FanMotorRule = {
     | 'run_power_monthly'
     | 'run_pressure_device'
     | 'run_pressure_chamber'
-    | 'run_pressure_monthly';
+    | 'run_pressure_monthly'
+    | 'spare_parts'
+    | 'spare_part_history'
+    | 'purchase_plan';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -967,6 +970,179 @@ export const PRESSURE_RULES = [
 
 export type PressureRuleCode = (typeof PRESSURE_RULES)[number]['rule_code'];
 
+export const SPARE_RULES = [
+  {
+    rule_code: 'SPARE_STOCK_LOW',
+    rule_name: '备件库存低于安全库存',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '<=',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:stock_low',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_STOCK_NEAR',
+    rule_name: '备件库存接近预警',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'near',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:stock_near',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_STOCK_ZERO',
+    rule_name: '备件库存为零',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '==',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:stock_zero',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_STOCK_NEGATIVE',
+    rule_name: '备件库存为负',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '<',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:stock_negative',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_NO_SAFETY_STOCK',
+    rule_name: '备件未配置安全库存',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_safety_stock',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:no_safety_stock',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_HISTORY_MISSING',
+    rule_name: '备件履历缺失',
+    object_type: 'spare_parts',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_history',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:history_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_QUARTER_PLAN_DUE',
+    rule_name: '备件季度采购计划到期',
+    object_type: 'purchase_plan',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'quarter_due',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'days',
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{quarter}:plan_due',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'SPARE_OUTBOUND_WITHOUT_OPERATOR',
+    rule_name: '备件出库缺少操作人',
+    object_type: 'spare_part_history',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'outbound_without_operator',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'spare_parts_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'spare:{part_id}:outbound_without_operator',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type SpareRuleCode = (typeof SPARE_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
@@ -982,6 +1158,9 @@ export const POWER_RULE_CODES = new Set<string>(
 export const PRESSURE_RULE_CODES = new Set<string>(
   PRESSURE_RULES.map((rule) => rule.rule_code),
 );
+export const SPARE_RULE_CODES = new Set<string>(
+  SPARE_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
 export const RULE_REGISTRY = [
@@ -990,6 +1169,7 @@ export const RULE_REGISTRY = [
   ...BASIC_RULES,
   ...POWER_RULES,
   ...PRESSURE_RULES,
+  ...SPARE_RULES,
 ] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
@@ -1065,6 +1245,12 @@ export function getPowerRuleReadiness(
 
 export function getPressureRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = PRESSURE_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getSpareRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = SPARE_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }

@@ -177,27 +177,27 @@ export const TABLE_REGISTRY = [
     name: '库存总览',
     mainTab: '备件库存',
     subTab: '库存总览',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '展示备件期初库存、本期入库、本期出库、当前结存和安全预警，并显示备件安装位置。',
+      '备件库存主入口：展示期初库存、本期入库、本期出库、当前结存、安全库存和安装位置，支持预警筛选、履历导出和采购计划生成。',
   },
   {
     table: 'spare_part_history',
     name: '备件履历',
     mainTab: '备件库存',
     subTab: '备件履历',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '记录备件入库、出库、领用、更换和库存调整履历，支持按安装位置查询并导出履历。',
+      '备件库存变动履历，记录期初、入库、出库和调整，支持按安装位置查看和导出。',
   },
   {
     table: 'purchase_plan',
     name: '采购计划',
     mainTab: '备件库存',
     subTab: '采购计划',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '根据季度结存和安全库存生成备件采购计划，后续接入采购数量、预算、审批和到货跟踪。',
+      '按季度和补货预警生成采购计划，保存建议采购数量、需求日期和状态，支持从库存总览导出。',
   },
 ] as const satisfies readonly TableRegistryEntry[];
 

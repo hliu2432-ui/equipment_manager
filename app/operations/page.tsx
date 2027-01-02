@@ -8,6 +8,9 @@ import EmissionPanel from '@/components/EmissionPanel';
 import BasicPanel from '@/components/BasicPanel';
 import PowerPanel from '@/components/PowerPanel';
 import PressurePanel from '@/components/PressurePanel';
+import SparePartsPanel from '@/components/SparePartsPanel';
+import SparePartHistoryPanel from '@/components/SparePartHistoryPanel';
+import PurchasePlanPanel from '@/components/PurchasePlanPanel';
 import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
 import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
@@ -185,10 +188,13 @@ export default function OperationsPage() {
         <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
           <SubTabBar tabs={SPARES_TABS} value={sparesTab} onChange={setSparesTab} />
           <div className="mt-4">
-            <PlaceholderForTable
-              table={SPARES_TABS.find((item) => item.key === sparesTab)?.table ?? 'spare_parts'}
-              fallbackTitle={SPARES_TABS.find((item) => item.key === sparesTab)?.label ?? '库存总览'}
-            />
+            {sparesTab === 'overview' ? (
+              <SparePartsPanel />
+            ) : sparesTab === 'history' ? (
+              <SparePartHistoryPanel />
+            ) : (
+              <PurchasePlanPanel />
+            )}
           </div>
         </div>
       ) : null}
