@@ -14,7 +14,9 @@ export type FanMotorRule = {
     | 'run_emission_retest'
     | 'run_basic_area'
     | 'run_basic_check'
-    | 'run_basic_attachment';
+    | 'run_basic_attachment'
+    | 'run_power_device'
+    | 'run_power_monthly';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -595,6 +597,179 @@ export const BASIC_RULES = [
 
 export type BasicRuleCode = (typeof BASIC_RULES)[number]['rule_code'];
 
+export const POWER_RULES = [
+  {
+    rule_code: 'POWER_CURRENT_HIGH',
+    rule_name: '运行电流偏高',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '>',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:current_high',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_CONSUMPTION_ABNORMAL',
+    rule_name: '用电量异常',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'abnormal_consumption',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:consumption_abnormal',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_METER_READING_MISSING',
+    rule_name: '抄表数缺失',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_meter_reading',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:meter_reading_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_METER_TIME_MISSING',
+    rule_name: '抄表时间缺失',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing_meter_time',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:meter_time_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_STOP_HOURS_HIGH',
+    rule_name: '停机时间偏长',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '>',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:stop_hours_high',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_NO_METER_DEVICE',
+    rule_name: '设备未安装电表',
+    object_type: 'run_power_device',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'no_meter',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:no_meter',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_DATA_MISSING',
+    rule_name: '电量数据缺失',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:{record_month}:data_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'POWER_TREND_UP',
+    rule_name: '电量趋势上升',
+    object_type: 'run_power_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'trend_up',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'months',
+    duration_n: 3,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'power_stat_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'power:{device_id}:trend_up',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type PowerRuleCode = (typeof POWER_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
@@ -604,12 +779,16 @@ export const EMISSION_RULE_CODES = new Set<string>(
 export const BASIC_RULE_CODES = new Set<string>(
   BASIC_RULES.map((rule) => rule.rule_code),
 );
+export const POWER_RULE_CODES = new Set<string>(
+  POWER_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
 export const RULE_REGISTRY = [
   ...FAN_MOTOR_RULES,
   ...EMISSION_RULES,
   ...BASIC_RULES,
+  ...POWER_RULES,
 ] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
@@ -673,6 +852,12 @@ export function getEmissionRuleReadiness(
 
 export function getBasicRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = BASIC_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getPowerRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = POWER_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }

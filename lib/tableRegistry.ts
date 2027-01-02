@@ -120,13 +120,22 @@ export const TABLE_REGISTRY = [
       '基础管理问题照片和整改照片登记，仅保存是否填写或 URL 文本，不解析图片二进制。',
   },
   {
-    table: 'run_power_stats',
-    name: '电量统计',
+    table: 'run_power_device',
+    name: '电量统计设备',
     mainTab: '运行数据',
     subTab: '电量统计',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记各设备或区域的用电量、运行时长和单耗统计，后续支持按日、月、季度汇总。',
+      '原料用电量统计设备主表，登记设备名称、厂部、分厂、安装电表、额定功率和设备状态。',
+  },
+  {
+    table: 'run_power_monthly',
+    name: '电量统计月度记录',
+    mainTab: '运行数据',
+    subTab: '电量统计',
+    status: 'active',
+    description:
+      '电量统计月度抄表记录，保存运行电流、抄表数、抄表时间和距上次抄表停机时间。',
   },
   {
     table: 'run_pressure_diff',
