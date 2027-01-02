@@ -16,7 +16,10 @@ export type FanMotorRule = {
     | 'run_basic_check'
     | 'run_basic_attachment'
     | 'run_power_device'
-    | 'run_power_monthly';
+    | 'run_power_monthly'
+    | 'run_pressure_device'
+    | 'run_pressure_chamber'
+    | 'run_pressure_monthly';
   measure_group: FanMeasureGroup | null;
   position: FanPosition | null;
   axis: FanAxis | null;
@@ -770,6 +773,200 @@ export const POWER_RULES = [
 
 export type PowerRuleCode = (typeof POWER_RULES)[number]['rule_code'];
 
+export const PRESSURE_RULES = [
+  {
+    rule_code: 'PRESSURE_DIFF_HIGH',
+    rule_name: '压差偏高',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '>',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:{record_month}:diff_high',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_DIFF_LOW',
+    rule_name: '压差偏低',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: '<',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:{record_month}:diff_low',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_DIFF_ZERO_OR_MISSING',
+    rule_name: '压差为零或缺失',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'zero_or_missing',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:{record_month}:zero_or_missing',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_SENSOR_FAULT',
+    rule_name: '压力传感器故障',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'sensor_fault',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:{record_month}:sensor_fault',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_CLEANING_FAULT',
+    rule_name: '清灰系统故障',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'cleaning_fault',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'high',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:{record_month}:cleaning_fault',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_TREND_UP',
+    rule_name: '压差趋势上升',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'trend_up',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'months',
+    duration_n: 3,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:trend_up',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_TREND_DOWN',
+    rule_name: '压差趋势下降',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'trend_down',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'months',
+    duration_n: 3,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:{chamber_id}:trend_down',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_SUBMIT_OVERDUE',
+    rule_name: '压差月报提交超期',
+    object_type: 'run_pressure_monthly',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'submit_overdue',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: 'month',
+    duration_n: 1,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: -5,
+    dedup_key_template: 'pressure:{record_month}:submit_overdue',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+  {
+    rule_code: 'PRESSURE_BAG_REPLACED',
+    rule_name: '除尘器更换布袋',
+    object_type: 'run_pressure_device',
+    measure_group: null,
+    position: null,
+    axis: null,
+    operator: 'bag_replaced',
+    threshold: null,
+    threshold_max: null,
+    duration_scope: null,
+    duration_n: null,
+    action: 'create_todo',
+    priority: 'normal',
+    assignee_rule: 'pressure_management_owner',
+    due_offset_days: 0,
+    dedup_key_template: 'pressure:{device_id}:bag_replaced',
+    source_doc: null,
+    enabled: false,
+    effective_at: null,
+  },
+] as const satisfies readonly FanMotorRule[];
+
+export type PressureRuleCode = (typeof PRESSURE_RULES)[number]['rule_code'];
+
 export const FAN_MOTOR_RULE_CODES = new Set<string>(
   FAN_MOTOR_RULES.map((rule) => rule.rule_code),
 );
@@ -782,6 +979,9 @@ export const BASIC_RULE_CODES = new Set<string>(
 export const POWER_RULE_CODES = new Set<string>(
   POWER_RULES.map((rule) => rule.rule_code),
 );
+export const PRESSURE_RULE_CODES = new Set<string>(
+  PRESSURE_RULES.map((rule) => rule.rule_code),
+);
 
 /** 兼容旧命名：统一规则登记入口。 */
 export const RULE_REGISTRY = [
@@ -789,6 +989,7 @@ export const RULE_REGISTRY = [
   ...EMISSION_RULES,
   ...BASIC_RULES,
   ...POWER_RULES,
+  ...PRESSURE_RULES,
 ] as const;
 
 export function getRuleDefinition(ruleCode: string): FanMotorRule | undefined {
@@ -858,6 +1059,12 @@ export function getBasicRuleReadiness(
 
 export function getPowerRuleReadiness(
   rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = POWER_RULES,
+): FanMotorRuleReadiness {
+  return getRuleReadiness(rules);
+}
+
+export function getPressureRuleReadiness(
+  rules: readonly Pick<FanMotorRule, 'enabled' | 'threshold' | 'threshold_max'>[] = PRESSURE_RULES,
 ): FanMotorRuleReadiness {
   return getRuleReadiness(rules);
 }

@@ -138,13 +138,31 @@ export const TABLE_REGISTRY = [
       '电量统计月度抄表记录，保存运行电流、抄表数、抄表时间和距上次抄表停机时间。',
   },
   {
-    table: 'run_pressure_diff',
-    name: '压差倾向',
+    table: 'run_pressure_device',
+    name: '压差倾向设备',
     mainTab: '运行数据',
     subTab: '压差倾向',
-    status: 'placeholder',
+    status: 'active',
     description:
-      '用于登记除尘器进出口压差、滤袋阻力及压差变化趋势，支撑滤袋堵塞、清灰异常等倾向分析。',
+      '除尘设备压差倾向管理记录表设备主表，登记设备名称、作业区、责任点检和设备状态。',
+  },
+  {
+    table: 'run_pressure_chamber',
+    name: '压差倾向分室',
+    mainTab: '运行数据',
+    subTab: '压差倾向',
+    status: 'active',
+    description:
+      '压差倾向设备分室主表，登记设备下的 1#、2#、3# 等分室信息。',
+  },
+  {
+    table: 'run_pressure_monthly',
+    name: '压差倾向月度记录',
+    mainTab: '运行数据',
+    subTab: '压差倾向',
+    status: 'active',
+    description:
+      '除尘设备分室月度压差记录，保存压差值、数据状态和备注，支持同设备同分室同月幂等更新。',
   },
   {
     table: 'maintenance_projects',

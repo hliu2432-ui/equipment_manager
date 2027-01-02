@@ -7,6 +7,7 @@ import FanMotorPanel from '@/components/FanMotorPanel';
 import EmissionPanel from '@/components/EmissionPanel';
 import BasicPanel from '@/components/BasicPanel';
 import PowerPanel from '@/components/PowerPanel';
+import PressurePanel from '@/components/PressurePanel';
 import SubsectionPlaceholder from '@/components/SubsectionPlaceholder';
 import { getTableRegistryEntry } from '@/lib/tableRegistry';
 
@@ -30,7 +31,7 @@ const OPERATIONS_TABS = [
   { key: 'emission', label: '排放检测', table: 'run_emission_monthly' },
   { key: 'basic', label: '基础管理', table: 'run_basic_check' },
   { key: 'power', label: '电量统计', table: 'run_power_monthly' },
-  { key: 'pressure', label: '压差倾向', table: 'run_pressure_diff' },
+  { key: 'pressure', label: '压差倾向', table: 'run_pressure_monthly' },
 ] as const;
 
 const SPARES_TABS = [
@@ -161,6 +162,8 @@ export default function OperationsPage() {
               <BasicPanel />
             ) : operationsTab === 'power' ? (
               <PowerPanel />
+            ) : operationsTab === 'pressure' ? (
+              <PressurePanel />
             ) : (
               <PlaceholderForTable
                 table={
